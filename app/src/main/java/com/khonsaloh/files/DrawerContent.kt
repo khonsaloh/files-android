@@ -140,7 +140,7 @@ fun AppDrawerSheet(
         Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Spacer(Modifier.height(16.dp))
             Text("Files", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            Spacer(Modifier.height(6.dp)); HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             if (hasLocalPerm) {
                 val root = Environment.getExternalStorageDirectory()
@@ -177,7 +177,7 @@ fun AppDrawerSheet(
                 )
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            Spacer(Modifier.height(6.dp)); HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             Text("Favoritos", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
             val favs = favoritePaths.map { File(it) }.filter { it.exists() && it.isDirectory }.sortedBy { (aliases[it.absolutePath] ?: it.name).lowercase() }
             if (favs.isEmpty()) {
@@ -203,7 +203,7 @@ fun AppDrawerSheet(
                 }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            Spacer(Modifier.height(6.dp)); HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             Text("Unidades", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
             savedSafUris.forEach { uriStr ->
                 val uri = Uri.parse(uriStr)
@@ -233,7 +233,7 @@ fun AppDrawerSheet(
                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
             )
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            Spacer(Modifier.height(6.dp)); HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             NavigationDrawerItem(
                 icon = { Icon(Icons.Default.Settings, null) },
                 label = { Text("Configuración") },
