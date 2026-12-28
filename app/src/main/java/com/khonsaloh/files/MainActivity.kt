@@ -188,7 +188,7 @@ fun FilesScreen(
                 if (item.isDirectory && localPath != null) {
                     ListItem(
                         headlineContent = { Text(if (isFav) "Quitar de favoritos" else "Añadir a favoritos") },
-                        leadingContent = { Icon(if (isFav) Icons.Default.Star else Icons.Default.StarBorder, null, tint = MaterialTheme.colorScheme.primary) },
+                        leadingContent = { Icon(if (isFav) Icons.Default.FolderOff else Icons.Default.Folder, null, tint = MaterialTheme.colorScheme.primary) },
                         modifier = Modifier.clickable {
                             val u = if (isFav) favoritePaths - localPath else favoritePaths + localPath
                             favoritePaths = u; prefs.edit().putStringSet("favorite_paths", u).apply(); selectedItem = null
@@ -357,8 +357,7 @@ fun FilesScreen(
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal, color = if (isHiddenItem) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f, fill = false))
-                                    if (isFavItem) { Spacer(Modifier.width(6.dp)); Icon(Icons.Default.Star, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp)) }
-                                }
+                                    }
                                 val dateStr = DateFormat.format("dd/MM/yy HH:mm", Date(item.lastModified)).toString()
                                 Text(if (item.isDirectory) dateStr else "${Formatter.formatShortFileSize(context, item.size)} · $dateStr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }

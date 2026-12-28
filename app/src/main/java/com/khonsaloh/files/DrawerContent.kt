@@ -87,7 +87,7 @@ fun AppDrawerSheet(
             } else {
                 favs.forEach { f ->
                     NavigationDrawerItem(
-                        icon = { Icon(Icons.Default.Star, null, tint = MaterialTheme.colorScheme.primary) },
+                        icon = { Icon(Icons.Default.Folder, null) },
                         label = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         badge = { IconButton(onClick = { onRemoveFav(f.absolutePath) }, modifier = Modifier.size(24.dp)) { Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp)) } },
                         selected = (currentNode as? NavNode.LocalDir)?.file == f,
