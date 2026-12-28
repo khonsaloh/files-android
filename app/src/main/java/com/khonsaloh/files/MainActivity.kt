@@ -41,6 +41,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -290,9 +292,11 @@ fun FilesScreen(
     }
 
     if (showNewFolder) {
+        val focusReq = remember { FocusRequester() }
+        LaunchedEffect(Unit) { focusReq.requestFocus() }
         AlertDialog(
             onDismissRequest = { showNewFolder = false }, title = { Text("Nueva carpeta") },
-            text = { OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+            text = { OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it }, singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(focusReq)) },
             confirmButton = {
                 TextButton(onClick = {
                     val name = newFolderName.trim()
