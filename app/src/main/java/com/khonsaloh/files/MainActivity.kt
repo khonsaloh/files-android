@@ -434,7 +434,7 @@ fun FilesScreen(
                                 Text(currentNode?.title ?: "Files", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 if (currentNode != null) {
                                     val pathStr = buildBasePath(currentNode, navStack)
-                                    Text("$pathStr · ${entries.size}", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("$pathStr · ${entries.size}", maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         },
@@ -592,7 +592,7 @@ fun FilesScreen(
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal, color = if (isHiddenItem) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                                Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal, color = if (isHiddenItem) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                                 if (showListMeta) {
                                     val dateStr = DateFormat.format("dd/MM/yy HH:mm", Date(item.lastModified)).toString()
                                     val folderTag = if (currentNode is NavNode.CategoryDir) " · ${item.localFile?.parentFile?.name ?: ""}" else ""
