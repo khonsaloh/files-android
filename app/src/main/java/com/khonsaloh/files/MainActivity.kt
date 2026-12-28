@@ -276,7 +276,7 @@ fun FilesScreen() {
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("Eliminar elemento") },
-            text = { Text("¿Seguro que quieres borrar "${target.name}"? Esta acción no se puede deshacer.") },
+            text = { Text("¿Seguro que quieres borrar \"${target.name}\"? Esta acción no se puede deshacer.") },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
