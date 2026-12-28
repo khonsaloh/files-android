@@ -38,14 +38,15 @@ fun isMediaPreviewable(name: String): Boolean {
 }
 
 @Composable
-fun FileThumbnail(item: FileEntry, modifier: Modifier = Modifier, iconSize: Int = 30) {
+fun FileThumbnail(item: FileEntry, modifier: Modifier = Modifier, iconSize: Int = 30, highRes: Boolean = false) {
     val context = LocalContext.current
-    var bmp by remember(item.id) { mutableStateOf(thumbCache.get(item.id)) }
+    val cacheKey = "${item.id}_$highRes"
+    var bmp by remember(cacheKey) { mutableStateOf(thumbCache.get(cacheKey)) }
 
-    LaunchedEffect(item.id) {
+    LaunchedEffect(cacheKey) {
         if (bmp == null && !item.isDirectory && isMediaPreviewable(item.name)) {
             bmp = withContext(Dispatchers.IO) {
-                loadThumb(context, item)?.also { thumbCache.put(item.id, it) }
+                loadThumb(context, item, highRes)?.also { thumbCache.put(cacheKey, it) }
             }
         }
     }
@@ -73,7 +74,8 @@ fun FileThumbnail(item: FileEntry, modifier: Modifier = Modifier, iconSize: Int 
     }
 }
 
-private fun loadThumb(context: Context, item: FileEntry): Bitmap? = runCatching {
+private fun loadThumb(context: Context, item: FileEntry, highRes: Boolean): Bitmap? = runCatching {
+    val dim = if (highRes) 512 else 160
     val ext = item.name.substringAfterLast(".", "").lowercase()
     val isVideo = ext in setOf("mp4", "mkv", "webm", "avi", "mov")
     if (item.localFile != null) {
@@ -83,7 +85,7 @@ private fun loadThumb(context: Context, item: FileEntry): Bitmap? = runCatching 
         } else {
             @Suppress("DEPRECATION")
             if (isVideo) ThumbnailUtils.createVideoThumbnail(item.localFile.absolutePath, MediaStore.Images.Thumbnails.MINI_KIND)
-            else decodeSampled(item.localFile.absolutePath)
+            else decodeSampled(item.localFile.absolutePath, dim)
         }
     } else if (item.safUri != null && !isVideo) {
         context.contentResolver.openInputStream(item.safUri)?.use { inp ->
@@ -93,7 +95,7 @@ private fun loadThumb(context: Context, item: FileEntry): Bitmap? = runCatching 
     } else null
 }.getOrNull()
 
-private fun decodeSampled(path: String): Bitmap? {
+private fun decodeSampled(path: String, dim: Int): Bitmap? {
     val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, opts)
     opts.inSampleSize = maxOf(1, minOf(opts.outWidth / 256, opts.outHeight / 256))

@@ -511,7 +511,7 @@ fun FilesScreen(
                                 .padding(4.dp)
                         ) {
                             Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp))) {
-                                FileThumbnail(item = item, modifier = Modifier.fillMaxSize(), iconSize = 40)
+                                FileThumbnail(item = item, modifier = Modifier.fillMaxSize(), iconSize = 40, highRes = true)
                                 if (isSelected) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp))
                             }
                             Spacer(Modifier.height(4.dp))
