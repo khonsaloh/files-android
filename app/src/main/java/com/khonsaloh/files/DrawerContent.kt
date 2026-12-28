@@ -177,6 +177,25 @@ fun AppDrawerSheet(
                 )
             }
 
+            if (hasLocalPerm) {
+                Spacer(Modifier.height(6.dp)); HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                Text("Categorías", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+                val cats = listOf(
+                    Triple(MediaCategory.IMAGES, "Imágenes", Icons.Default.Image),
+                    Triple(MediaCategory.AUDIO, "Audio", Icons.Default.AudioFile),
+                    Triple(MediaCategory.VIDEOS, "Vídeos", Icons.Default.VideoLibrary)
+                )
+                cats.forEach { (cat, label, icon) ->
+                    NavigationDrawerItem(
+                        icon = { Icon(icon, null) },
+                        label = { Text(label) },
+                        selected = (currentNode as? NavNode.CategoryDir)?.category == cat,
+                        onClick = { onSelectNode(NavNode.CategoryDir(cat)) },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                    )
+                }
+            }
+
             Spacer(Modifier.height(6.dp)); HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             Text("Favoritos", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
             val favs = favoritePaths.map { File(it) }.filter { it.exists() && it.isDirectory }.sortedBy { (aliases[it.absolutePath] ?: it.name).lowercase() }

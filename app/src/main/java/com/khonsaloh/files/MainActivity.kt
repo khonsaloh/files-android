@@ -51,6 +51,7 @@ enum class SortOrder(val label: String) {
 sealed class NavNode(val title: String) {
     class LocalDir(val file: File) : NavNode(if (file == Environment.getExternalStorageDirectory()) "Almacenamiento" else file.name)
     class SafDir(val name: String, val uri: Uri) : NavNode(name)
+    class CategoryDir(val category: MediaCategory) : NavNode(category.title)
 }
 
 data class FileEntry(
@@ -191,6 +192,7 @@ fun FilesScreen(
                 is NavNode.SafDir -> (DocumentFile.fromTreeUri(context, node.uri)?.listFiles() ?: emptyArray()).mapNotNull { f ->
                     f.name?.let { FileEntry(it, f.isDirectory, f.lastModified(), f.length(), f.type, safUri = f.uri) }
                 }
+                is NavNode.CategoryDir -> queryMediaCategory(context, node.category)
             }
             raw.filter { (showHidden || (it.name !in hiddenNames && !it.name.startsWith("."))) && (q.isEmpty() || it.name.lowercase().contains(q)) }
                 .sortedWith(compareByDescending<FileEntry> { it.isDirectory }.thenComparator { a, b ->
