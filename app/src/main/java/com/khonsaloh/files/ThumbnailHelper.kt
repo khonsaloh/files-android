@@ -15,7 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -35,6 +36,20 @@ private val thumbCache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
 fun isMediaPreviewable(name: String): Boolean {
     val ext = name.substringAfterLast(".", "").lowercase()
     return ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "mp4", "mkv", "webm", "avi", "mov")
+}
+
+private fun iconForFile(item: FileEntry): ImageVector {
+    if (item.isDirectory) return Icons.Default.Folder
+    return when (item.name.substringAfterLast(".", "").lowercase()) {
+        "jpg", "jpeg", "png", "webp", "gif", "bmp" -> Icons.Default.Image
+        "mp4", "mkv", "webm", "avi", "mov" -> Icons.Default.VideoFile
+        "mp3", "flac", "ogg", "wav", "m4a", "opus", "aac" -> Icons.Default.AudioFile
+        "zip", "tar", "gz", "tgz", "7z", "rar", "xz" -> Icons.Default.FolderZip
+        "apk", "apks", "xapk" -> Icons.Default.Android
+        "pdf", "txt", "md", "doc", "docx", "csv", "xlsx", "epub" -> Icons.Default.Description
+        "py", "kt", "java", "sh", "json", "xml", "yaml", "yml", "js", "ts", "html", "css", "c", "cpp", "rs", "go" -> Icons.Default.Code
+        else -> Icons.AutoMirrored.Filled.InsertDriveFile
+    }
 }
 
 @Composable
@@ -65,7 +80,7 @@ fun FileThumbnail(item: FileEntry, modifier: Modifier = Modifier, iconSize: Int 
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (item.isDirectory) Icons.Default.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
+                imageVector = iconForFile(item),
                 contentDescription = null,
                 modifier = Modifier.size(iconSize.dp),
                 tint = if (item.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
