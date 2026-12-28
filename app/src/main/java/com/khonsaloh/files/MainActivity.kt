@@ -1,14 +1,18 @@
 package com.khonsaloh.files
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.FileObserver
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.text.format.Formatter
+import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -28,16 +32,15 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +48,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,21 +126,17 @@ fun FilesScreen(
     var savedSafUris by remember { mutableStateOf(prefs.getStringSet("saf_uris", emptySet())?.toSet() ?: emptySet()) }
     var aliases by remember {
         val raw = prefs.getStringSet("shortcut_aliases", emptySet()) ?: emptySet()
-        mutableStateOf(raw.mapNotNull { entry ->
-            val idx = entry.indexOf("||")
-            if (idx > 0) entry.substring(0, idx) to entry.substring(idx + 2) else null
-        }.toMap())
+        mutableStateOf(raw.mapNotNull { e -> e.indexOf("||").takeIf { it > 0 }?.let { e.substring(0, it) to e.substring(it + 2) } }.toMap())
     }
     var showHidden by remember { mutableStateOf(false) }
     var isGridView by remember { mutableStateOf(prefs.getBoolean("is_grid_view", false)) }
     var searchMode by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var refreshTrigger by remember { mutableIntStateOf(0) }
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+
+    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
-        val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) refreshTrigger++
-        }
+        val obs = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) refreshTrigger++ }
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
@@ -165,10 +167,9 @@ fun FilesScreen(
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
             val updated = savedSafUris + uri.toString()
-            savedSafUris = updated
-            prefs.edit().putStringSet("saf_uris", updated).apply()
+            savedSafUris = updated; prefs.edit().putStringSet("saf_uris", updated).apply()
             val doc = DocumentFile.fromTreeUri(context, uri)
-            navStack.clear(); navStack.add(NavNode.SafDir(doc?.name ?: "SAF", uri))
+            navStack.clear(); navStack.add(NavNode.SafDir(doc?.name ?: "Unidad", uri))
         }
     }
 
@@ -177,7 +178,7 @@ fun FilesScreen(
         if (hasLocalPerm) navStack.add(NavNode.LocalDir(Environment.getExternalStorageDirectory()))
         else savedSafUris.firstOrNull()?.let { s ->
             val u = Uri.parse(s)
-            DocumentFile.fromTreeUri(context, u)?.takeIf { it.canRead() }?.let { navStack.add(NavNode.SafDir(it.name ?: "SAF", u)) }
+            DocumentFile.fromTreeUri(context, u)?.takeIf { it.canRead() }?.let { navStack.add(NavNode.SafDir(it.name ?: "Unidad", u)) }
         }
     }
 
@@ -185,12 +186,13 @@ fun FilesScreen(
     DisposableEffect(currentNode) {
         val dir = (currentNode as? NavNode.LocalDir)?.file
         val observer = if (dir != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            object : android.os.FileObserver(dir, CREATE or DELETE or MOVED_TO or MOVED_FROM or CLOSE_WRITE) {
+            object : FileObserver(dir, CREATE or DELETE or MOVED_TO or MOVED_FROM or CLOSE_WRITE) {
                 override fun onEvent(event: Int, path: String?) { refreshTrigger++ }
             }.apply { startWatching() }
         } else null
         onDispose { observer?.stopWatching() }
     }
+
     var lastLoadedNode by remember { mutableStateOf<NavNode?>(null) }
     LaunchedEffect(currentNode, sortOrder, hiddenNames, showHidden, searchQuery, refreshTrigger) {
         selectedIds = emptySet()
@@ -249,9 +251,7 @@ fun FilesScreen(
         )
     }
 
-    if (propertiesTargets.isNotEmpty()) {
-        PropertiesDialog(items = propertiesTargets, onDismiss = { propertiesTargets = emptyList() })
-    }
+    if (propertiesTargets.isNotEmpty()) PropertiesDialog(items = propertiesTargets, onDismiss = { propertiesTargets = emptyList() })
 
     if (compressTargets.isNotEmpty()) {
         AlertDialog(
@@ -334,18 +334,15 @@ fun FilesScreen(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) permLauncher.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}")))
                 },
                 onRenameShortcut = { keyId, newName ->
-                    val u = aliases + (keyId to newName)
-                    aliases = u
+                    val u = aliases + (keyId to newName); aliases = u
                     prefs.edit().putStringSet("shortcut_aliases", u.map { "${it.key}||${it.value}" }.toSet()).apply()
                 },
                 onRemoveFav = { p ->
-                    val u = favoritePaths - p; favoritePaths = u
-                    val ua = aliases - p; aliases = ua
+                    val u = favoritePaths - p; favoritePaths = u; val ua = aliases - p; aliases = ua
                     prefs.edit().putStringSet("favorite_paths", u).putStringSet("shortcut_aliases", ua.map { "${it.key}||${it.value}" }.toSet()).apply()
                 },
                 onRemoveSaf = { s ->
-                    val u = savedSafUris - s; savedSafUris = u
-                    val ua = aliases - s; aliases = ua
+                    val u = savedSafUris - s; savedSafUris = u; val ua = aliases - s; aliases = ua
                     prefs.edit().putStringSet("saf_uris", u).putStringSet("shortcut_aliases", ua.map { "${it.key}||${it.value}" }.toSet()).apply()
                 },
                 onAddSaf = { scope.launch { drawerState.close() }; openTreeLauncher.launch(null) },
@@ -357,8 +354,7 @@ fun FilesScreen(
             topBar = {
                 if (selectedItems.isNotEmpty()) {
                     SelectionTopBar(
-                        selectedItems = selectedItems,
-                        favoritePaths = favoritePaths,
+                        selectedItems = selectedItems, favoritePaths = favoritePaths,
                         onClearSelection = { selectedIds = emptySet() },
                         onSelectAll = { selectedIds = entries.map { it.id }.toSet() },
                         onCopy = { clipboard = ClipboardState(selectedItems, isMove = false); selectedIds = emptySet() },
@@ -376,20 +372,19 @@ fun FilesScreen(
                             compressName = if (list.size == 1) list.first().name.substringBeforeLast(".") else "archivo"
                             compressTargets = list; selectedIds = emptySet()
                         },
+                        onCopyPath = {
+                            val paths = selectedItems.joinToString("\n") { it.localFile?.absolutePath ?: it.safUri.toString() }
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Ruta", paths))
+                            Toast.makeText(context, "Ruta copiada", Toast.LENGTH_SHORT).show(); selectedIds = emptySet()
+                        },
+                        onProperties = { propertiesTargets = selectedItems; selectedIds = emptySet() },
                         onToggleFav = {
                             selectedItems.singleOrNull()?.localFile?.absolutePath?.let { p ->
                                 val u = if (p in favoritePaths) favoritePaths - p else favoritePaths + p
                                 favoritePaths = u; prefs.edit().putStringSet("favorite_paths", u).apply(); selectedIds = emptySet()
                             }
                         },
-                        onCopyPath = {
-                            val paths = selectedItems.joinToString("\n") { it.localFile?.absolutePath ?: it.safUri.toString() }
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            cm.setPrimaryClip(android.content.ClipData.newPlainText("Ruta", paths))
-                            Toast.makeText(context, "Ruta copiada", Toast.LENGTH_SHORT).show()
-                            selectedIds = emptySet()
-                        },
-                        onProperties = { propertiesTargets = selectedItems; selectedIds = emptySet() },
                         onExtract = {
                             selectedItems.singleOrNull()?.let { arch ->
                                 selectedIds = emptySet()
@@ -419,33 +414,36 @@ fun FilesScreen(
                             }
                         },
                         actions = {
-                        if (!searchMode && currentNode != null) {
-                            IconButton(onClick = { searchMode = true }) { Icon(Icons.Default.Search, "Buscar") }
-                            IconButton(onClick = { newFolderName = ""; showNewFolder = true }) { Icon(Icons.Default.CreateNewFolder, "Nueva carpeta") }
-                        }
-                        IconButton(onClick = { showHidden = !showHidden }) {
-                            Icon(if (showHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Ocultos", tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Box {
-                            IconButton(onClick = { showSortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Ordenar y vista") }
-                            DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                                SortOrder.entries.forEach { order ->
+                            if (!searchMode && currentNode != null) {
+                                IconButton(onClick = { searchMode = true }) { Icon(Icons.Default.Search, "Buscar") }
+                                if (currentNode !is NavNode.CategoryDir) {
+                                    IconButton(onClick = { newFolderName = ""; showNewFolder = true }) { Icon(Icons.Default.CreateNewFolder, "Nueva carpeta") }
+                                }
+                            }
+                            IconButton(onClick = { showHidden = !showHidden }) {
+                                Icon(if (showHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Ocultos", tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Box {
+                                IconButton(onClick = { showSortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Ordenar y vista") }
+                                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                    SortOrder.entries.forEach { order ->
+                                        DropdownMenuItem(
+                                            text = { Text(order.label) },
+                                            onClick = { sortOrder = order; prefs.edit().putString("sort_order", order.name).apply(); showSortMenu = false },
+                                            trailingIcon = { if (sortOrder == order) Icon(Icons.Default.Check, null) }
+                                        )
+                                    }
+                                    HorizontalDivider()
                                     DropdownMenuItem(
-                                        text = { Text(order.label) },
-                                        onClick = { sortOrder = order; prefs.edit().putString("sort_order", order.name).apply(); showSortMenu = false },
-                                        trailingIcon = { if (sortOrder == order) Icon(Icons.Default.Check, null) }
+                                        text = { Text(if (isGridView) "Vista en lista" else "Vista en cuadrícula") },
+                                        onClick = { isGridView = !isGridView; prefs.edit().putBoolean("is_grid_view", isGridView).apply(); showSortMenu = false },
+                                        trailingIcon = { Icon(if (isGridView) Icons.Default.ViewList else Icons.Default.GridView, null) }
                                     )
                                 }
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text(if (isGridView) "Vista en lista" else "Vista en cuadrícula") },
-                                    onClick = { isGridView = !isGridView; prefs.edit().putBoolean("is_grid_view", isGridView).apply(); showSortMenu = false },
-                                    trailingIcon = { Icon(if (isGridView) Icons.Default.ViewList else Icons.Default.GridView, null) }
-                                )
                             }
                         }
-                    }
-                )
+                    )
+                }
             },
             floatingActionButton = {
                 clipboard?.let { clip ->
@@ -514,9 +512,7 @@ fun FilesScreen(
                         ) {
                             Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp))) {
                                 FileThumbnail(item = item, modifier = Modifier.fillMaxSize(), iconSize = 40)
-                                if (isSelected) {
-                                    Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp))
-                                }
+                                if (isSelected) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp))
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 2.dp))
@@ -550,7 +546,7 @@ fun FilesScreen(
                             if (isSelected) {
                                 Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
                             } else {
-                                FileThumbnail(item = item, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)), iconSize = 24)
+                                FileThumbnail(item = item, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)), iconSize = 26)
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -571,7 +567,7 @@ private fun getUriForItem(context: Context, item: FileEntry): Uri? =
 
 private fun openItem(context: Context, item: FileEntry) {
     val uri = getUriForItem(context, item) ?: return
-    val mime = item.mimeType ?: android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(item.name.substringAfterLast(".", "").lowercase()) ?: "*/*"
+    val mime = item.mimeType ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(item.name.substringAfterLast(".", "").lowercase()) ?: "*/*"
     runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), item.name)) }
         .onFailure { Toast.makeText(context, "No hay aplicación para abrir ${item.name}", Toast.LENGTH_SHORT).show() }
 }
