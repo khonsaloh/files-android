@@ -27,10 +27,12 @@ fun AppDrawerSheet(
     currentNode: NavNode?,
     favoritePaths: Set<String>,
     savedSafUris: Set<String>,
+    aliases: Map<String, String>,
     currentTheme: ThemeMode,
     currentAccent: AppAccent,
     onSelectNode: (NavNode) -> Unit,
     onRequestPerm: () -> Unit,
+    onRenameShortcut: (String, String) -> Unit,
     onRemoveFav: (String) -> Unit,
     onRemoveSaf: (String) -> Unit,
     onAddSaf: () -> Unit,
@@ -38,6 +40,102 @@ fun AppDrawerSheet(
     onAccentChange: (AppAccent) -> Unit
 ) {
     val context = LocalContext.current
+    var showSettings by remember { mutableStateOf(false) }
+    // Triple: (keyId, currentLabel, isFav)
+    var actionTarget by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
+    var renameTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var renameText by remember { mutableStateOf("") }
+
+    actionTarget?.let { (keyId, label, isFav) ->
+        AlertDialog(
+            onDismissRequest = { actionTarget = null },
+            title = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column {
+                    ListItem(
+                        headlineContent = { Text("Renombrar") },
+                        leadingContent = { Icon(Icons.Default.Edit, null) },
+                        modifier = Modifier.clickable {
+                            renameText = label
+                            renameTarget = keyId to label
+                            actionTarget = null
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("Eliminar", color = MaterialTheme.colorScheme.error) },
+                        leadingContent = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                        modifier = Modifier.clickable {
+                            if (isFav) onRemoveFav(keyId) else onRemoveSaf(keyId)
+                            actionTarget = null
+                        }
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { actionTarget = null }) { Text("Cancelar") } }
+        )
+    }
+
+    renameTarget?.let { (keyId, _) ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Renombrar acceso") },
+            text = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val clean = renameText.trim()
+                    if (clean.isNotEmpty()) onRenameShortcut(keyId, clean)
+                    renameTarget = null
+                }) { Text("Guardar") }
+            },
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancelar") } }
+        )
+    }
+
+    if (showSettings) {
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            title = { Text("Configuración") },
+            text = {
+                Column {
+                    Text("Tema", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(6.dp))
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        ThemeMode.entries.forEachIndexed { idx, mode ->
+                            SegmentedButton(
+                                selected = mode == currentTheme,
+                                onClick = { onThemeChange(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(idx, ThemeMode.entries.size),
+                                icon = {}
+                            ) { Text(mode.label, style = MaterialTheme.typography.labelMedium) }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text("Color (${currentAccent.label})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AppAccent.entries.forEach { itemAccent ->
+                            val sel = itemAccent == currentAccent
+                            Box(
+                                modifier = Modifier.size(32.dp).clip(CircleShape).background(itemAccent.seedColor)
+                                    .border(if (sel) 2.5.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                    .clickable { onAccentChange(itemAccent) },
+                                contentAlignment = Alignment.Center
+                            ) { if (sel) Icon(Icons.Default.Check, itemAccent.label, tint = Color.White, modifier = Modifier.size(16.dp)) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Cerrar") } }
+        )
+    }
+
     ModalDrawerSheet(modifier = Modifier.width(295.dp)) {
         Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Spacer(Modifier.height(16.dp))
@@ -81,21 +179,25 @@ fun AppDrawerSheet(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             Text("Favoritos", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
-            val favs = favoritePaths.map { File(it) }.filter { it.exists() && it.isDirectory }.sortedBy { it.name.lowercase() }
+            val favs = favoritePaths.map { File(it) }.filter { it.exists() && it.isDirectory }.sortedBy { (aliases[it.absolutePath] ?: it.name).lowercase() }
             if (favs.isEmpty()) {
                 Text("Mantén pulsada una carpeta para fijarla", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
             } else {
                 favs.forEach { f ->
+                    val displayLabel = aliases[f.absolutePath] ?: f.name
                     Surface(
                         color = if ((currentNode as? NavNode.LocalDir)?.file == f) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                         shape = CircleShape,
                         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding).fillMaxWidth().height(56.dp)
-                            .combinedClickable(onClick = { onSelectNode(NavNode.LocalDir(f)) }, onLongClick = { onRemoveFav(f.absolutePath) })
+                            .combinedClickable(
+                                onClick = { onSelectNode(NavNode.LocalDir(f)) },
+                                onLongClick = { actionTarget = Triple(f.absolutePath, displayLabel, true) }
+                            )
                     ) {
                         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Folder, null)
                             Spacer(Modifier.width(12.dp))
-                            Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                            Text(displayLabel, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -105,17 +207,21 @@ fun AppDrawerSheet(
             Text("Unidades", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
             savedSafUris.forEach { uriStr ->
                 val uri = Uri.parse(uriStr)
-                val label = remember(uriStr) { DocumentFile.fromTreeUri(context, uri)?.name ?: uri.lastPathSegment ?: "SAF" }
+                val defaultLabel = remember(uriStr) { DocumentFile.fromTreeUri(context, uri)?.name ?: uri.lastPathSegment ?: "Unidad" }
+                val displayLabel = aliases[uriStr] ?: defaultLabel
                 Surface(
                     color = if ((currentNode as? NavNode.SafDir)?.uri == uri) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                     shape = CircleShape,
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding).fillMaxWidth().height(56.dp)
-                        .combinedClickable(onClick = { onSelectNode(NavNode.SafDir(label, uri)) }, onLongClick = { onRemoveSaf(uriStr) })
+                        .combinedClickable(
+                            onClick = { onSelectNode(NavNode.SafDir(displayLabel, uri)) },
+                            onLongClick = { actionTarget = Triple(uriStr, displayLabel, false) }
+                        )
                 ) {
                     Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.FolderSpecial, null)
                         Spacer(Modifier.width(12.dp))
-                        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                        Text(displayLabel, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -128,7 +234,6 @@ fun AppDrawerSheet(
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            var showSettings by remember { mutableStateOf(false) }
             NavigationDrawerItem(
                 icon = { Icon(Icons.Default.Settings, null) },
                 label = { Text("Configuración") },
@@ -136,43 +241,6 @@ fun AppDrawerSheet(
                 onClick = { showSettings = true },
                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
             )
-            if (showSettings) {
-                AlertDialog(
-                    onDismissRequest = { showSettings = false },
-                    title = { Text("Configuración") },
-                    text = {
-                        Column {
-                            Text("Tema", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.height(6.dp))
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                ThemeMode.entries.forEachIndexed { idx, mode ->
-                                    SegmentedButton(
-                                        selected = mode == currentTheme,
-                                        onClick = { onThemeChange(mode) },
-                                        shape = SegmentedButtonDefaults.itemShape(idx, ThemeMode.entries.size),
-                                        icon = {}
-                                    ) { Text(mode.label, style = MaterialTheme.typography.labelMedium) }
-                                }
-                            }
-                            Spacer(Modifier.height(16.dp))
-                            Text("Color (${currentAccent.label})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.height(8.dp))
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                AppAccent.entries.forEach { itemAccent ->
-                                    val sel = itemAccent == currentAccent
-                                    Box(
-                                        modifier = Modifier.size(32.dp).clip(CircleShape).background(itemAccent.seedColor)
-                                            .border(if (sel) 2.5.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                            .clickable { onAccentChange(itemAccent) },
-                                        contentAlignment = Alignment.Center
-                                    ) { if (sel) Icon(Icons.Default.Check, itemAccent.label, tint = Color.White, modifier = Modifier.size(16.dp)) }
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Cerrar") } }
-                )
-            }
         }
     }
 }

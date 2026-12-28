@@ -110,6 +110,13 @@ fun FilesScreen(
     var hiddenNames by remember { mutableStateOf(prefs.getStringSet("hidden_names", emptySet())?.toSet() ?: emptySet()) }
     var favoritePaths by remember { mutableStateOf(prefs.getStringSet("favorite_paths", emptySet())?.toSet() ?: emptySet()) }
     var savedSafUris by remember { mutableStateOf(prefs.getStringSet("saf_uris", emptySet())?.toSet() ?: emptySet()) }
+    var aliases by remember {
+        val raw = prefs.getStringSet("shortcut_aliases", emptySet()) ?: emptySet()
+        mutableStateOf(raw.mapNotNull { entry ->
+            val idx = entry.indexOf("||")
+            if (idx > 0) entry.substring(0, idx) to entry.substring(idx + 2) else null
+        }.toMap())
+    }
     var showHidden by remember { mutableStateOf(false) }
     var searchMode by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -285,14 +292,27 @@ fun FilesScreen(
         drawerContent = {
             AppDrawerSheet(
                 hasLocalPerm = hasLocalPerm, currentNode = currentNode, favoritePaths = favoritePaths,
-                savedSafUris = savedSafUris, currentTheme = currentTheme, currentAccent = currentAccent,
+                savedSafUris = savedSafUris, aliases = aliases, currentTheme = currentTheme, currentAccent = currentAccent,
                 onSelectNode = { navStack.clear(); navStack.add(it); scope.launch { drawerState.close() } },
                 onRequestPerm = {
                     scope.launch { drawerState.close() }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) permLauncher.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}")))
                 },
-                onRemoveFav = { p -> val u = favoritePaths - p; favoritePaths = u; prefs.edit().putStringSet("favorite_paths", u).apply() },
-                onRemoveSaf = { s -> val u = savedSafUris - s; savedSafUris = u; prefs.edit().putStringSet("saf_uris", u).apply() },
+                onRenameShortcut = { keyId, newName ->
+                    val u = aliases + (keyId to newName)
+                    aliases = u
+                    prefs.edit().putStringSet("shortcut_aliases", u.map { "${it.key}||${it.value}" }.toSet()).apply()
+                },
+                onRemoveFav = { p ->
+                    val u = favoritePaths - p; favoritePaths = u
+                    val ua = aliases - p; aliases = ua
+                    prefs.edit().putStringSet("favorite_paths", u).putStringSet("shortcut_aliases", ua.map { "${it.key}||${it.value}" }.toSet()).apply()
+                },
+                onRemoveSaf = { s ->
+                    val u = savedSafUris - s; savedSafUris = u
+                    val ua = aliases - s; aliases = ua
+                    prefs.edit().putStringSet("saf_uris", u).putStringSet("shortcut_aliases", ua.map { "${it.key}||${it.value}" }.toSet()).apply()
+                },
                 onAddSaf = { scope.launch { drawerState.close() }; openTreeLauncher.launch(null) },
                 onThemeChange = onThemeChange, onAccentChange = onAccentChange
             )
