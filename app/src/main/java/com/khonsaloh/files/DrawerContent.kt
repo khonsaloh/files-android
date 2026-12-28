@@ -8,8 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -129,28 +128,50 @@ fun AppDrawerSheet(
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            Text("Tema", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-                ThemeMode.entries.forEachIndexed { idx, mode ->
-                    SegmentedButton(
-                        selected = mode == currentTheme,
-                        onClick = { onThemeChange(mode) },
-                        shape = SegmentedButtonDefaults.itemShape(idx, ThemeMode.entries.size),
-                        icon = {}
-                    ) { Text(mode.label, style = MaterialTheme.typography.labelMedium) }
-                }
-            }
-            Text("Color (${currentAccent.label})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppAccent.entries.forEach { itemAccent ->
-                    val sel = itemAccent == currentAccent
-                    Box(
-                        modifier = Modifier.size(32.dp).clip(CircleShape).background(itemAccent.seedColor)
-                            .border(if (sel) 2.5.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                            .clickable { onAccentChange(itemAccent) },
-                        contentAlignment = Alignment.Center
-                    ) { if (sel) Icon(Icons.Default.Check, itemAccent.label, tint = Color.White, modifier = Modifier.size(16.dp)) }
-                }
+            var showSettings by remember { mutableStateOf(false) }
+            NavigationDrawerItem(
+                icon = { Icon(Icons.Default.Settings, null) },
+                label = { Text("Configuración") },
+                selected = false,
+                onClick = { showSettings = true },
+                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+            )
+            if (showSettings) {
+                AlertDialog(
+                    onDismissRequest = { showSettings = false },
+                    title = { Text("Configuración") },
+                    text = {
+                        Column {
+                            Text("Tema", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(6.dp))
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                ThemeMode.entries.forEachIndexed { idx, mode ->
+                                    SegmentedButton(
+                                        selected = mode == currentTheme,
+                                        onClick = { onThemeChange(mode) },
+                                        shape = SegmentedButtonDefaults.itemShape(idx, ThemeMode.entries.size),
+                                        icon = {}
+                                    ) { Text(mode.label, style = MaterialTheme.typography.labelMedium) }
+                                }
+                            }
+                            Spacer(Modifier.height(16.dp))
+                            Text("Color (${currentAccent.label})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(8.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                AppAccent.entries.forEach { itemAccent ->
+                                    val sel = itemAccent == currentAccent
+                                    Box(
+                                        modifier = Modifier.size(32.dp).clip(CircleShape).background(itemAccent.seedColor)
+                                            .border(if (sel) 2.5.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                            .clickable { onAccentChange(itemAccent) },
+                                        contentAlignment = Alignment.Center
+                                    ) { if (sel) Icon(Icons.Default.Check, itemAccent.label, tint = Color.White, modifier = Modifier.size(16.dp)) }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Cerrar") } }
+                )
             }
         }
     }
