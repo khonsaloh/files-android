@@ -414,23 +414,22 @@ fun FilesScreen(
                             }
                         },
                         actions = {
-                            if (!searchMode && currentNode != null) IconButton(onClick = { searchMode = true }) { Icon(Icons.Default.Search, null) }
-                            if (currentNode != null) {
+                        if (!searchMode && currentNode != null) {
+                            IconButton(onClick = { searchMode = true }) { Icon(Icons.Default.Search, "Buscar") }
                             IconButton(onClick = { newFolderName = ""; showNewFolder = true }) { Icon(Icons.Default.CreateNewFolder, "Nueva carpeta") }
                         }
                         IconButton(onClick = { showHidden = !showHidden }) {
-                                Icon(if (showHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Box {
-                                IconButton(onClick = { showSortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, null) }
-                                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                                    SortOrder.entries.forEach { order ->
-                                        DropdownMenuItem(
-                                            text = { Text(order.label) },
-                                            onClick = { sortOrder = order; prefs.edit().putString("sort_order", order.name).apply(); showSortMenu = false },
-                                            trailingIcon = { if (sortOrder == order) Icon(Icons.Default.Check, null) }
-                                        )
-                                    }
+                            Icon(if (showHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Ocultos", tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Box {
+                            IconButton(onClick = { showSortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Ordenar y vista") }
+                            DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                SortOrder.entries.forEach { order ->
+                                    DropdownMenuItem(
+                                        text = { Text(order.label) },
+                                        onClick = { sortOrder = order; prefs.edit().putString("sort_order", order.name).apply(); showSortMenu = false },
+                                        trailingIcon = { if (sortOrder == order) Icon(Icons.Default.Check, null) }
+                                    )
                                 }
                                 HorizontalDivider()
                                 DropdownMenuItem(
@@ -440,8 +439,8 @@ fun FilesScreen(
                                 )
                             }
                         }
-                    )
-                }
+                    }
+                )
             },
             floatingActionButton = {
                 clipboard?.let { clip ->
