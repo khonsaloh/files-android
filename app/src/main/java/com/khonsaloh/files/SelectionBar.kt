@@ -57,7 +57,7 @@ fun SelectionTopBar(
                 DropdownMenuItem(text = { Text("Ocultar / Mostrar") }, onClick = { showOverflow = false; onToggleHide() })
                 if (singleLocalDir != null) {
                     DropdownMenuItem(
-                        text = { Text(if (isSingleFav) "Quitar de favoritos" else "Añadir a favoritos") },
+                        text = { Text(if (isSingleFav) "Quitar de marcadores" else "Añadir a marcadores") },
                         onClick = { showOverflow = false; onToggleFav() }
                     )
                 }

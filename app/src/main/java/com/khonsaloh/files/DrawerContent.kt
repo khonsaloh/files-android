@@ -197,7 +197,7 @@ fun AppDrawerSheet(
             }
 
             Spacer(Modifier.height(6.dp)); HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            Text("Favoritos", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+            Text("Marcadores", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
             val favs = favoritePaths.map { File(it) }.filter { it.exists() && it.isDirectory }.sortedBy { (aliases[it.absolutePath] ?: it.name).lowercase() }
             if (favs.isEmpty()) {
                 Text("Mantén pulsada una carpeta para fijarla", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))

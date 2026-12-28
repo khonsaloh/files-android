@@ -14,7 +14,7 @@ Explorador de archivos minimalista, rapido y moderno para Android escrito en **K
 - **Material You (Material 3)**: colores dinamicos del sistema o 6 colores seleccionables + tema **Sistema / Claro / Oscuro** desde Configuracion.
 - **Almacenamiento local + Unidades SAF**: acceso directo de alta velocidad al almacenamiento interno y gestion de unidades externas/Termux con alias renombrables.
 - **Categorias instantaneas (`MediaStore`)**: acceso directo desde el menu lateral a **Imagenes**, **Audio** y **Videos** indexados por el sistema sin recorrer carpetas.
-- **Favoritos y carpetas ocultas**: fija carpetas favoritas en el cajon lateral (renombrables/eliminables con pulsacion larga) y oculta carpetas del sistema que estorban.
+- **Marcadores y carpetas ocultas**: fija carpetas favoritas en el cajon lateral (renombrables/eliminables con pulsacion larga) y oculta carpetas del sistema que estorban.
 - **Seleccion multiple y operaciones completas**: **Copiar, Mover, Pegar, Renombrar, Nueva carpeta, Eliminar, Compartir** y **Propiedades** con calculo recursivo de tamaño.
 - **Archivos comprimidos**: extraccion nativa de **`.zip`**, **`.tar`**, **`.tar.gz` / `.tgz`** y compresion directa a **`.zip`**.
 - **Actualizacion automatica en vivo**: refresco instantaneo mediante `FileObserver` (`inotify`) y al volver a primer plano (`ON_RESUME`) sin gasto de bateria en reposo.
