@@ -158,6 +158,8 @@ fun FilesScreen(
     var compressTargets by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
     var compressName by remember { mutableStateOf("") }
     var propertiesTargets by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
+    var viewingImageIndex by remember { mutableStateOf<Int?>(null) }
+    var viewingTextItem by remember { mutableStateOf<FileEntry?>(null) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         hasLocalPerm = hasAllFilesPermission()
@@ -319,6 +321,17 @@ fun FilesScreen(
             },
             dismissButton = { TextButton(onClick = { deleteTargets = emptyList() }) { Text("Cancelar") } }
         )
+    }
+
+    val imgIdx = viewingImageIndex
+    if (imgIdx != null) {
+        val imgs = remember(entries) { entries.filter { !it.isDirectory && isImageFile(it.name) } }
+        BuiltInImageViewer(images = imgs, initialIndex = imgIdx, onClose = { viewingImageIndex = null }, onOpenExternal = { openItem(context, it) })
+        return
+    }
+    viewingTextItem?.let { txtItem ->
+        BuiltInTextViewer(item = txtItem, onClose = { viewingTextItem = null }, onSaved = { refreshTrigger++ }, onOpenExternal = { openItem(context, it) })
+        return
     }
 
     ModalNavigationDrawer(
@@ -504,6 +517,11 @@ fun FilesScreen(
                                         else if (item.isDirectory) {
                                             searchMode = false; searchQuery = ""
                                             item.localFile?.let { navStack.add(NavNode.LocalDir(it)) } ?: item.safUri?.let { navStack.add(NavNode.SafDir(item.name, it)) }
+                                        } else if (isImageFile(item.name)) {
+                                            val imgs = entries.filter { !it.isDirectory && isImageFile(it.name) }
+                                            viewingImageIndex = imgs.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+                                        } else if (isTextFile(item.name) && item.size < 2 * 1024 * 1024) {
+                                            viewingTextItem = item
                                         } else openItem(context, item)
                                     },
                                     onLongClick = { selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id }
@@ -536,6 +554,11 @@ fun FilesScreen(
                                         else if (item.isDirectory) {
                                             searchMode = false; searchQuery = ""
                                             item.localFile?.let { navStack.add(NavNode.LocalDir(it)) } ?: item.safUri?.let { navStack.add(NavNode.SafDir(item.name, it)) }
+                                        } else if (isImageFile(item.name)) {
+                                            val imgs = entries.filter { !it.isDirectory && isImageFile(it.name) }
+                                            viewingImageIndex = imgs.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+                                        } else if (isTextFile(item.name) && item.size < 2 * 1024 * 1024) {
+                                            viewingTextItem = item
                                         } else openItem(context, item)
                                     },
                                     onLongClick = { selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id }
@@ -568,7 +591,11 @@ private fun getUriForItem(context: Context, item: FileEntry): Uri? =
 private fun openItem(context: Context, item: FileEntry) {
     val uri = getUriForItem(context, item) ?: return
     val mime = item.mimeType ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(item.name.substringAfterLast(".", "").lowercase()) ?: "*/*"
-    runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), item.name)) }
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mime)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    runCatching { context.startActivity(intent) }
         .onFailure { Toast.makeText(context, "No hay aplicación para abrir ${item.name}", Toast.LENGTH_SHORT).show() }
 }
 
