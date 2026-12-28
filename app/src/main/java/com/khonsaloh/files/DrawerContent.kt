@@ -102,7 +102,7 @@ fun AppDrawerSheet(
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            Text("Carpetas SAF", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+            Text("Unidades", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
             savedSafUris.forEach { uriStr ->
                 val uri = Uri.parse(uriStr)
                 val label = remember(uriStr) { DocumentFile.fromTreeUri(context, uri)?.name ?: uri.lastPathSegment ?: "SAF" }
@@ -121,7 +121,7 @@ fun AppDrawerSheet(
             }
             NavigationDrawerItem(
                 icon = { Icon(Icons.Default.Add, null) },
-                label = { Text("Añadir carpeta SAF...") },
+                label = { Text("Añadir unidad...") },
                 selected = false,
                 onClick = onAddSaf,
                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
