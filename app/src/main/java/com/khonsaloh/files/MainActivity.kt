@@ -535,17 +535,17 @@ fun FilesScreen(
                                     },
                                     onLongClick = { selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id }
                                 )
-                                .padding(horizontal = 16.dp, vertical = 9.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (isSelected) {
-                                Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(34.dp), tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
                             } else {
-                                FileThumbnail(item = item, modifier = Modifier.size(34.dp).clip(RoundedCornerShape(6.dp)), iconSize = 24)
+                                FileThumbnail(item = item, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)), iconSize = 24)
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal, color = if (isHiddenItem) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                                Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal, color = if (isHiddenItem) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                                 val dateStr = DateFormat.format("dd/MM/yy HH:mm", Date(item.lastModified)).toString()
                                 Text(if (item.isDirectory) dateStr else "${Formatter.formatShortFileSize(context, item.size)} · $dateStr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
