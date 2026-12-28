@@ -17,7 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,6 +31,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,7 +56,9 @@ sealed class NavNode(val title: String) {
 data class FileEntry(
     val name: String, val isDirectory: Boolean, val lastModified: Long,
     val size: Long, val mimeType: String?, val localFile: File? = null, val safUri: Uri? = null
-)
+) {
+    val id: String get() = localFile?.absolutePath ?: safUri.toString()
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -116,10 +119,11 @@ fun FilesScreen(
     var entries by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var selectedItem by remember { mutableStateOf<FileEntry?>(null) }
+
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var renameTarget by remember { mutableStateOf<FileEntry?>(null) }
     var renameText by remember { mutableStateOf("") }
-    var deleteTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var deleteTargets by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         hasLocalPerm = hasAllFilesPermission()
@@ -147,6 +151,7 @@ fun FilesScreen(
 
     val currentNode = navStack.lastOrNull()
     LaunchedEffect(currentNode, sortOrder, hiddenNames, showHidden, searchQuery, refreshTrigger) {
+        selectedIds = emptySet()
         val node = currentNode ?: return@LaunchedEffect
         isLoading = true
         entries = withContext(Dispatchers.IO) {
@@ -169,70 +174,14 @@ fun FilesScreen(
         isLoading = false
     }
 
-    BackHandler(enabled = drawerState.isOpen || searchMode || navStack.size > 1) {
+    val selectedItems = remember(entries, selectedIds) { entries.filter { it.id in selectedIds } }
+
+    BackHandler(enabled = selectedIds.isNotEmpty() || drawerState.isOpen || searchMode || navStack.size > 1) {
         when {
+            selectedIds.isNotEmpty() -> selectedIds = emptySet()
             drawerState.isOpen -> scope.launch { drawerState.close() }
             searchMode -> { searchMode = false; searchQuery = "" }
             navStack.size > 1 -> navStack.removeAt(navStack.lastIndex)
-        }
-    }
-
-    selectedItem?.let { item ->
-        val isHidden = item.name in hiddenNames || item.name.startsWith(".")
-        val localPath = item.localFile?.absolutePath
-        val isFav = localPath != null && localPath in favoritePaths
-        ModalBottomSheet(onDismissRequest = { selectedItem = null }) {
-            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-                Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                HorizontalDivider()
-                if (item.isDirectory && localPath != null) {
-                    ListItem(
-                        headlineContent = { Text(if (isFav) "Quitar de favoritos" else "Añadir a favoritos") },
-                        leadingContent = { Icon(if (isFav) Icons.Default.FolderOff else Icons.Default.Folder, null, tint = MaterialTheme.colorScheme.primary) },
-                        modifier = Modifier.clickable {
-                            val u = if (isFav) favoritePaths - localPath else favoritePaths + localPath
-                            favoritePaths = u; prefs.edit().putStringSet("favorite_paths", u).apply(); selectedItem = null
-                        }
-                    )
-                }
-                ListItem(
-                    headlineContent = { Text(if (isHidden) "Dejar de ocultar" else "Ocultar de la lista") },
-                    leadingContent = { Icon(if (isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff, null) },
-                    modifier = Modifier.clickable {
-                        val u = if (item.name in hiddenNames) hiddenNames - item.name else hiddenNames + item.name
-                        hiddenNames = u; prefs.edit().putStringSet("hidden_names", u).apply(); selectedItem = null
-                    }
-                )
-                ListItem(
-                    headlineContent = { Text("Renombrar") }, leadingContent = { Icon(Icons.Default.Edit, null) },
-                    modifier = Modifier.clickable { renameText = item.name; renameTarget = item; selectedItem = null }
-                )
-                if (!item.isDirectory && isSupportedArchive(item.name)) {
-                    ListItem(
-                        headlineContent = { Text("Extraer aquí") }, leadingContent = { Icon(Icons.Default.FolderZip, null, tint = MaterialTheme.colorScheme.primary) },
-                        modifier = Modifier.clickable {
-                            val targetItem = item; selectedItem = null
-                            scope.launch {
-                                Toast.makeText(context, "Extrayendo ${targetItem.name}...", Toast.LENGTH_SHORT).show()
-                                val ok = withContext(Dispatchers.IO) { extractArchive(context, targetItem, currentNode) }
-                                if (ok) { refreshTrigger++; Toast.makeText(context, "Extraído correctamente", Toast.LENGTH_SHORT).show() }
-                                else Toast.makeText(context, "Error al extraer", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    )
-                }
-                if (!item.isDirectory) {
-                    ListItem(
-                        headlineContent = { Text("Compartir") }, leadingContent = { Icon(Icons.Default.Share, null) },
-                        modifier = Modifier.clickable { shareItem(context, item); selectedItem = null }
-                    )
-                }
-                ListItem(
-                    headlineContent = { Text("Eliminar", color = MaterialTheme.colorScheme.error) },
-                    leadingContent = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                    modifier = Modifier.clickable { deleteTarget = item; selectedItem = null }
-                )
-            }
         }
     }
 
@@ -257,29 +206,34 @@ fun FilesScreen(
         )
     }
 
-    deleteTarget?.let { target ->
+    if (deleteTargets.isNotEmpty()) {
+        val msg = if (deleteTargets.size == 1) "¿Seguro que quieres borrar \"${deleteTargets.first().name}\"?"
+                  else "¿Seguro que quieres borrar ${deleteTargets.size} elementos?"
         AlertDialog(
-            onDismissRequest = { deleteTarget = null }, title = { Text("Eliminar elemento") },
-            text = { Text("¿Seguro que quieres borrar \"${target.name}\"?") },
+            onDismissRequest = { deleteTargets = emptyList() }, title = { Text("Eliminar") },
+            text = { Text(msg) },
             confirmButton = {
                 TextButton(onClick = {
+                    val list = deleteTargets; deleteTargets = emptyList()
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) {
-                            target.localFile?.deleteRecursively() ?: target.safUri?.let {
-                                (if (target.isDirectory) DocumentFile.fromTreeUri(context, it) else DocumentFile.fromSingleUri(context, it))?.delete()
-                            } ?: false
+                            list.all { t ->
+                                t.localFile?.deleteRecursively() ?: t.safUri?.let {
+                                    (if (t.isDirectory) DocumentFile.fromTreeUri(context, it) else DocumentFile.fromSingleUri(context, it))?.delete()
+                                } ?: false
+                            }
                         }
-                        if (ok) refreshTrigger++ else Toast.makeText(context, "No se pudo eliminar", Toast.LENGTH_SHORT).show()
+                        if (ok) refreshTrigger++ else Toast.makeText(context, "Error al eliminar", Toast.LENGTH_SHORT).show()
                     }
-                    deleteTarget = null
                 }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { deleteTargets = emptyList() }) { Text("Cancelar") } }
         )
     }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = selectedIds.isEmpty(),
         drawerContent = {
             AppDrawerSheet(
                 hasLocalPerm = hasLocalPerm, currentNode = currentNode, favoritePaths = favoritePaths,
@@ -298,40 +252,74 @@ fun FilesScreen(
     ) {
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = {
-                        if (searchMode) OutlinedTextField(value = searchQuery, onValueChange = { searchQuery = it }, placeholder = { Text("Filtrar archivos...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        else Column {
-                            Text(currentNode?.title ?: "Files", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            if (currentNode != null) Text("${entries.size} elementos · ${sortOrder.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    },
-                    navigationIcon = {
-                        when {
-                            searchMode -> IconButton(onClick = { searchMode = false; searchQuery = "" }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
-                            navStack.size > 1 -> IconButton(onClick = { navStack.removeAt(navStack.lastIndex) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
-                            else -> IconButton(onClick = { scope.launch { drawerState.open() } }) { Icon(Icons.Default.Menu, null) }
-                        }
-                    },
-                    actions = {
-                        if (!searchMode && currentNode != null) IconButton(onClick = { searchMode = true }) { Icon(Icons.Default.Search, null) }
-                        IconButton(onClick = { showHidden = !showHidden }) {
-                            Icon(if (showHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Box {
-                            IconButton(onClick = { showSortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, null) }
-                            DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                                SortOrder.entries.forEach { order ->
-                                    DropdownMenuItem(
-                                        text = { Text(order.label) },
-                                        onClick = { sortOrder = order; prefs.edit().putString("sort_order", order.name).apply(); showSortMenu = false },
-                                        trailingIcon = { if (sortOrder == order) Icon(Icons.Default.Check, null) }
-                                    )
+                if (selectedItems.isNotEmpty()) {
+                    SelectionTopBar(
+                        selectedItems = selectedItems,
+                        favoritePaths = favoritePaths,
+                        onClearSelection = { selectedIds = emptySet() },
+                        onSelectAll = { selectedIds = entries.map { it.id }.toSet() },
+                        onDelete = { deleteTargets = selectedItems },
+                        onShare = { shareItems(context, selectedItems.filter { !it.isDirectory }); selectedIds = emptySet() },
+                        onToggleHide = {
+                            val updated = hiddenNames.toMutableSet()
+                            selectedItems.forEach { if (it.name in updated) updated.remove(it.name) else updated.add(it.name) }
+                            hiddenNames = updated; prefs.edit().putStringSet("hidden_names", updated).apply(); selectedIds = emptySet()
+                        },
+                        onRename = { selectedItems.singleOrNull()?.let { renameText = it.name; renameTarget = it; selectedIds = emptySet() } },
+                        onToggleFav = {
+                            selectedItems.singleOrNull()?.localFile?.absolutePath?.let { p ->
+                                val u = if (p in favoritePaths) favoritePaths - p else favoritePaths + p
+                                favoritePaths = u; prefs.edit().putStringSet("favorite_paths", u).apply(); selectedIds = emptySet()
+                            }
+                        },
+                        onExtract = {
+                            selectedItems.singleOrNull()?.let { arch ->
+                                selectedIds = emptySet()
+                                scope.launch {
+                                    Toast.makeText(context, "Extrayendo ${arch.name}...", Toast.LENGTH_SHORT).show()
+                                    val ok = withContext(Dispatchers.IO) { extractArchive(context, arch, currentNode) }
+                                    if (ok) { refreshTrigger++; Toast.makeText(context, "Extraído correctamente", Toast.LENGTH_SHORT).show() }
+                                    else Toast.makeText(context, "Error al extraer", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
-                    }
-                )
+                    )
+                } else {
+                    TopAppBar(
+                        title = {
+                            if (searchMode) OutlinedTextField(value = searchQuery, onValueChange = { searchQuery = it }, placeholder = { Text("Filtrar archivos...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            else Column {
+                                Text(currentNode?.title ?: "Files", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                if (currentNode != null) Text("${entries.size} elementos · ${sortOrder.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                        navigationIcon = {
+                            when {
+                                searchMode -> IconButton(onClick = { searchMode = false; searchQuery = "" }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
+                                navStack.size > 1 -> IconButton(onClick = { navStack.removeAt(navStack.lastIndex) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
+                                else -> IconButton(onClick = { scope.launch { drawerState.open() } }) { Icon(Icons.Default.Menu, null) }
+                            }
+                        },
+                        actions = {
+                            if (!searchMode && currentNode != null) IconButton(onClick = { searchMode = true }) { Icon(Icons.Default.Search, null) }
+                            IconButton(onClick = { showHidden = !showHidden }) {
+                                Icon(if (showHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Box {
+                                IconButton(onClick = { showSortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, null) }
+                                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                    SortOrder.entries.forEach { order ->
+                                        DropdownMenuItem(
+                                            text = { Text(order.label) },
+                                            onClick = { sortOrder = order; prefs.edit().putString("sort_order", order.name).apply(); showSortMenu = false },
+                                            trailingIcon = { if (sortOrder == order) Icon(Icons.Default.Check, null) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    )
+                }
             }
         ) { innerPadding ->
             if (currentNode == null) {
@@ -351,29 +339,48 @@ fun FilesScreen(
                 Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else {
                 LazyColumn(Modifier.fillMaxSize().padding(innerPadding), contentPadding = PaddingValues(vertical = 4.dp)) {
-                    items(entries, key = { it.localFile?.absolutePath ?: it.safUri.toString() }) { item ->
+                    items(entries, key = { it.id }) { item ->
                         val isHiddenItem = item.name in hiddenNames || item.name.startsWith(".")
-                        val isFavItem = item.localFile?.absolutePath in favoritePaths
+                        val isSelected = item.id in selectedIds
                         Row(
-                            modifier = Modifier.fillMaxWidth().combinedClickable(
-                                onClick = {
-                                    if (item.isDirectory) {
-                                        searchMode = false; searchQuery = ""
-                                        item.localFile?.let { navStack.add(NavNode.LocalDir(it)) } ?: item.safUri?.let { navStack.add(NavNode.SafDir(item.name, it)) }
-                                    } else if (isSupportedArchive(item.name)) {
-                                        selectedItem = item
-                                    } else openItem(context, item)
-                                },
-                                onLongClick = { selectedItem = item }
-                            ).padding(horizontal = 16.dp, vertical = 9.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isSelected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f) else Color.Transparent)
+                                .combinedClickable(
+                                    onClick = {
+                                        if (selectedIds.isNotEmpty()) {
+                                            selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
+                                        } else if (item.isDirectory) {
+                                            searchMode = false; searchQuery = ""
+                                            item.localFile?.let { navStack.add(NavNode.LocalDir(it)) } ?: item.safUri?.let { navStack.add(NavNode.SafDir(item.name, it)) }
+                                        } else {
+                                            openItem(context, item)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
+                                    }
+                                )
+                                .padding(horizontal = 16.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(if (item.isDirectory) Icons.Default.Folder else Icons.AutoMirrored.Filled.InsertDriveFile, null, modifier = Modifier.size(30.dp), tint = if (item.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)
+                            Icon(
+                                imageVector = when {
+                                    isSelected -> Icons.Default.CheckCircle
+                                    item.isDirectory -> Icons.Default.Folder
+                                    else -> Icons.AutoMirrored.Filled.InsertDriveFile
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(30.dp),
+                                tint = when {
+                                    isSelected -> MaterialTheme.colorScheme.primary
+                                    item.isDirectory -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.secondary
+                                }
+                            )
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal, color = if (isHiddenItem) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f, fill = false))
-                                    }
+                                Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal, color = if (isHiddenItem) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                                 val dateStr = DateFormat.format("dd/MM/yy HH:mm", Date(item.lastModified)).toString()
                                 Text(if (item.isDirectory) dateStr else "${Formatter.formatShortFileSize(context, item.size)} · $dateStr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -395,7 +402,13 @@ private fun openItem(context: Context, item: FileEntry) {
         .onFailure { Toast.makeText(context, "No hay aplicación para abrir ${item.name}", Toast.LENGTH_SHORT).show() }
 }
 
-private fun shareItem(context: Context, item: FileEntry) {
-    val uri = getUriForItem(context, item) ?: return
-    runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(item.mimeType ?: "*/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Compartir ${item.name}")) }
+private fun shareItems(context: Context, items: List<FileEntry>) {
+    val uris = ArrayList(items.mapNotNull { getUriForItem(context, it) })
+    if (uris.isEmpty()) return
+    val intent = if (uris.size == 1) {
+        Intent(Intent.ACTION_SEND).setType(items.first().mimeType ?: "*/*").putExtra(Intent.EXTRA_STREAM, uris.first())
+    } else {
+        Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+    }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { context.startActivity(Intent.createChooser(intent, "Compartir")) }
 }
