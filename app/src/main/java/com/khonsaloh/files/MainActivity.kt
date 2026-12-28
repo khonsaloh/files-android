@@ -207,6 +207,20 @@ fun FilesScreen(
                     headlineContent = { Text("Renombrar") }, leadingContent = { Icon(Icons.Default.Edit, null) },
                     modifier = Modifier.clickable { renameText = item.name; renameTarget = item; selectedItem = null }
                 )
+                if (!item.isDirectory && isSupportedArchive(item.name)) {
+                    ListItem(
+                        headlineContent = { Text("Extraer aquí") }, leadingContent = { Icon(Icons.Default.FolderZip, null, tint = MaterialTheme.colorScheme.primary) },
+                        modifier = Modifier.clickable {
+                            val targetItem = item; selectedItem = null
+                            scope.launch {
+                                Toast.makeText(context, "Extrayendo ${targetItem.name}...", Toast.LENGTH_SHORT).show()
+                                val ok = withContext(Dispatchers.IO) { extractArchive(context, targetItem, currentNode) }
+                                if (ok) { refreshTrigger++; Toast.makeText(context, "Extraído correctamente", Toast.LENGTH_SHORT).show() }
+                                else Toast.makeText(context, "Error al extraer", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
+                }
                 if (!item.isDirectory) {
                     ListItem(
                         headlineContent = { Text("Compartir") }, leadingContent = { Icon(Icons.Default.Share, null) },
@@ -346,6 +360,8 @@ fun FilesScreen(
                                     if (item.isDirectory) {
                                         searchMode = false; searchQuery = ""
                                         item.localFile?.let { navStack.add(NavNode.LocalDir(it)) } ?: item.safUri?.let { navStack.add(NavNode.SafDir(item.name, it)) }
+                                    } else if (isSupportedArchive(item.name)) {
+                                        selectedItem = item
                                     } else openItem(context, item)
                                 },
                                 onLongClick = { selectedItem = item }
