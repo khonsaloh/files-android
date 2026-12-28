@@ -1,6 +1,7 @@
 package com.khonsaloh.files
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,6 +13,8 @@ fun SelectionTopBar(
     favoritePaths: Set<String>,
     onClearSelection: () -> Unit,
     onSelectAll: () -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
     onDelete: () -> Unit,
     onShare: () -> Unit,
     onToggleHide: () -> Unit,
@@ -32,37 +35,23 @@ fun SelectionTopBar(
             titleContentColor = MaterialTheme.colorScheme.onSecondaryContainer
         ),
         navigationIcon = {
-            IconButton(onClick = onClearSelection) {
-                Icon(Icons.Default.Close, contentDescription = "Cancelar selección")
-            }
+            IconButton(onClick = onClearSelection) { Icon(Icons.Default.Close, "Cancelar selección") }
         },
         title = { Text("${selectedItems.size}") },
         actions = {
-            if (hasFiles) {
-                IconButton(onClick = onShare) {
-                    Icon(Icons.Default.Share, contentDescription = "Compartir")
-                }
+            IconButton(onClick = onCopy) { Icon(Icons.Default.ContentCopy, "Copiar") }
+            IconButton(onClick = onMove) { Icon(Icons.AutoMirrored.Filled.DriveFileMove, "Mover") }
+            if (single != null) {
+                IconButton(onClick = onRename) { Icon(Icons.Default.Edit, "Renombrar") }
             }
-            IconButton(onClick = onToggleHide) {
-                Icon(Icons.Default.VisibilityOff, contentDescription = "Ocultar o mostrar")
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "Eliminar")
-            }
-            IconButton(onClick = { showOverflow = true }) {
-                Icon(Icons.Default.MoreVert, contentDescription = "Más opciones")
-            }
+            IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Eliminar") }
+            IconButton(onClick = { showOverflow = true }) { Icon(Icons.Default.MoreVert, "Más opciones") }
             DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
-                DropdownMenuItem(
-                    text = { Text("Seleccionar todo") },
-                    onClick = { showOverflow = false; onSelectAll() }
-                )
-                if (single != null) {
-                    DropdownMenuItem(
-                        text = { Text("Renombrar") },
-                        onClick = { showOverflow = false; onRename() }
-                    )
+                DropdownMenuItem(text = { Text("Seleccionar todo") }, onClick = { showOverflow = false; onSelectAll() })
+                if (hasFiles) {
+                    DropdownMenuItem(text = { Text("Compartir") }, onClick = { showOverflow = false; onShare() })
                 }
+                DropdownMenuItem(text = { Text("Ocultar / Mostrar") }, onClick = { showOverflow = false; onToggleHide() })
                 if (singleLocalDir != null) {
                     DropdownMenuItem(
                         text = { Text(if (isSingleFav) "Quitar de favoritos" else "Añadir a favoritos") },
@@ -70,10 +59,7 @@ fun SelectionTopBar(
                     )
                 }
                 if (singleArchive != null) {
-                    DropdownMenuItem(
-                        text = { Text("Extraer aquí") },
-                        onClick = { showOverflow = false; onExtract() }
-                    )
+                    DropdownMenuItem(text = { Text("Extraer aquí") }, onClick = { showOverflow = false; onExtract() })
                 }
             }
         }

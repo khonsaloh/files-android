@@ -124,6 +124,9 @@ fun FilesScreen(
     var renameTarget by remember { mutableStateOf<FileEntry?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteTargets by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
+    var clipboard by remember { mutableStateOf<ClipboardState?>(null) }
+    var showNewFolder by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         hasLocalPerm = hasAllFilesPermission()
@@ -206,6 +209,30 @@ fun FilesScreen(
         )
     }
 
+    if (showNewFolder) {
+        AlertDialog(
+            onDismissRequest = { showNewFolder = false }, title = { Text("Nueva carpeta") },
+            text = { OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val name = newFolderName.trim()
+                    if (name.isNotEmpty()) scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            when (val n = currentNode) {
+                                is NavNode.LocalDir -> File(n.file, name).mkdirs()
+                                is NavNode.SafDir -> DocumentFile.fromTreeUri(context, n.uri)?.createDirectory(name) != null
+                                else -> false
+                            }
+                        }
+                        if (ok) refreshTrigger++ else Toast.makeText(context, "No se pudo crear", Toast.LENGTH_SHORT).show()
+                    }
+                    showNewFolder = false
+                }) { Text("Crear") }
+            },
+            dismissButton = { TextButton(onClick = { showNewFolder = false }) { Text("Cancelar") } }
+        )
+    }
+
     if (deleteTargets.isNotEmpty()) {
         val msg = if (deleteTargets.size == 1) "¿Seguro que quieres borrar \"${deleteTargets.first().name}\"?"
                   else "¿Seguro que quieres borrar ${deleteTargets.size} elementos?"
@@ -258,6 +285,8 @@ fun FilesScreen(
                         favoritePaths = favoritePaths,
                         onClearSelection = { selectedIds = emptySet() },
                         onSelectAll = { selectedIds = entries.map { it.id }.toSet() },
+                        onCopy = { clipboard = ClipboardState(selectedItems, isMove = false); selectedIds = emptySet() },
+                        onMove = { clipboard = ClipboardState(selectedItems, isMove = true); selectedIds = emptySet() },
                         onDelete = { deleteTargets = selectedItems },
                         onShare = { shareItems(context, selectedItems.filter { !it.isDirectory }); selectedIds = emptySet() },
                         onToggleHide = {
@@ -302,7 +331,10 @@ fun FilesScreen(
                         },
                         actions = {
                             if (!searchMode && currentNode != null) IconButton(onClick = { searchMode = true }) { Icon(Icons.Default.Search, null) }
-                            IconButton(onClick = { showHidden = !showHidden }) {
+                            if (currentNode != null) {
+                            IconButton(onClick = { newFolderName = ""; showNewFolder = true }) { Icon(Icons.Default.CreateNewFolder, "Nueva carpeta") }
+                        }
+                        IconButton(onClick = { showHidden = !showHidden }) {
                                 Icon(if (showHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Box {
@@ -319,6 +351,26 @@ fun FilesScreen(
                             }
                         }
                     )
+                }
+            },
+            floatingActionButton = {
+                clipboard?.let { clip ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SmallFloatingActionButton(onClick = { clipboard = null }) { Icon(Icons.Default.Close, "Cancelar") }
+                        ExtendedFloatingActionButton(
+                            onClick = {
+                                scope.launch {
+                                    Toast.makeText(context, if (clip.isMove) "Moviendo..." else "Copiando...", Toast.LENGTH_SHORT).show()
+                                    val ok = withContext(Dispatchers.IO) { executePaste(context, clip, currentNode) }
+                                    clipboard = null
+                                    if (ok) { refreshTrigger++; Toast.makeText(context, "Listo", Toast.LENGTH_SHORT).show() }
+                                    else Toast.makeText(context, "Error al pegar", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            icon = { Icon(Icons.Default.ContentPaste, null) },
+                            text = { Text("${if (clip.isMove) "Mover" else "Pegar"} (${clip.items.size})") }
+                        )
+                    }
                 }
             }
         ) { innerPadding ->
