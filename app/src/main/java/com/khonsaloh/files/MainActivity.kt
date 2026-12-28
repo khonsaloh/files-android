@@ -217,6 +217,7 @@ fun FilesScreen(
         selectedIds = emptySet()
         val node = currentNode ?: return@LaunchedEffect
         if (node != lastLoadedNode) { isLoading = true; lastLoadedNode = node }
+        kotlinx.coroutines.yield()
         entries = withContext(Dispatchers.IO) {
             val q = searchQuery.trim().lowercase()
             val raw = when (node) {

@@ -238,7 +238,7 @@ fun AppDrawerSheet(
             Text("Unidades", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
             savedSafUris.forEach { uriStr ->
                 val uri = Uri.parse(uriStr)
-                val defaultLabel = remember(uriStr) { DocumentFile.fromTreeUri(context, uri)?.name ?: uri.lastPathSegment ?: "Unidad" }
+                val defaultLabel = remember(uriStr) { uri.lastPathSegment?.substringAfterLast(":")?.substringAfterLast("/")?.ifBlank { "Unidad" } ?: "Unidad" }
                 val displayLabel = aliases[uriStr] ?: defaultLabel
                 Surface(
                     color = if ((currentNode as? NavNode.SafDir)?.uri == uri) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
