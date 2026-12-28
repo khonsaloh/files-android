@@ -4,15 +4,21 @@
 [![GitHub release](https://shields.io)](https://github.com)
 ![Android](https://shields.io)
 ![Kotlin](https://shields.io)
+![Material You](https://shields.io)
 
-Explorador de archivos minimalista para Android escrito en **Kotlin + Jetpack Compose (Material You)** con soporte nativo **SAF (Storage Access Framework)**, ordenacion persistente por **Mas recientes**, ocultacion de carpetas y menu contextual completo.
+[![Obtener en Obtainium](https://shields.io)](https://imranr.dev)
+
+Explorador de archivos minimalista, rapido y moderno para Android escrito en **Kotlin + Jetpack Compose (Material You)** con soporte nativo **SAF (Unidades)**, vistas instantaneas por **Categorias (`MediaStore`)**, ordenacion persistente por **Mas recientes** y refresco en tiempo real.
 
 ## Caracteristicas
-- **Material You (Material 3)**: colores dinamicos adaptados al fondo del sistema y filas compactas.
-- **Acceso SAF persistente**: abre directamente almacenamiento interno, tarjeta SD o el directorio `home` de Termux sin volver a pedir permisos.
-- **Ordenacion persistente**: recuerda el orden por **Mas recientes**, **Nombre (A-Z)** o **Mayor tamaño** entre sesiones.
-- **Menu contextual completo (pulsacion larga)**: permite **renombrar**, **eliminar**, **compartir** y **ocultar/mostrar** cualquier carpeta o archivo.
-- **Filtro instantaneo**: busqueda rapida en tiempo real dentro de la carpeta actual.
+- **Material You (Material 3)**: colores dinamicos del sistema o 6 colores seleccionables + tema **Sistema / Claro / Oscuro** desde Configuracion.
+- **Almacenamiento local + Unidades SAF**: acceso directo de alta velocidad al almacenamiento interno y gestion de unidades externas/Termux con alias renombrables.
+- **Categorias instantaneas (`MediaStore`)**: acceso directo desde el menu lateral a **Imagenes**, **Audio** y **Videos** indexados por el sistema sin recorrer carpetas.
+- **Favoritos y carpetas ocultas**: fija carpetas favoritas en el cajon lateral (renombrables/eliminables con pulsacion larga) y oculta carpetas del sistema que estorban.
+- **Seleccion multiple y operaciones completas**: **Copiar, Mover, Pegar, Renombrar, Nueva carpeta, Eliminar, Compartir** y **Propiedades** con calculo recursivo de tamaño.
+- **Archivos comprimidos**: extraccion nativa de **`.zip`**, **`.tar`**, **`.tar.gz` / `.tgz`** y compresion directa a **`.zip`**.
+- **Actualizacion automatica en vivo**: refresco instantaneo mediante `FileObserver` (`inotify`) y al volver a primer plano (`ON_RESUME`) sin gasto de bateria en reposo.
 
-## Descarga y compilacion automatica
-Cada `push` compila automaticamente el APK mediante **GitHub Actions** (`Actions -> Build Android APK -> Files-APK`). Al publicar un tag `v*`, se genera una Release con `Files.apk` listo para instalar.
+## Instalacion y actualizaciones
+- **Con Obtainium (recomendado)**: pulsa el boton superior **Obtener en Obtainium** para añadir el repositorio y recibir actualizaciones automaticas desde GitHub Releases.
+- **Manual**: descarga el ultimo `Files.apk` desde la seccion [Releases](https://github.com).
