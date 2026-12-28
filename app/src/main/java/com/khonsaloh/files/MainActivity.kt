@@ -105,6 +105,20 @@ class MainActivity : ComponentActivity() {
 fun hasAllFilesPermission(): Boolean =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager() else true
 
+private fun buildBasePath(node: NavNode, stack: List<NavNode>): String {
+    return when (node) {
+        is NavNode.LocalDir -> {
+            val rootPath = Environment.getExternalStorageDirectory().absolutePath
+            val curPath = node.file.absolutePath
+            if (curPath == rootPath) "/Almacenamiento"
+            else if (curPath.startsWith(rootPath)) "/Almacenamiento" + curPath.removePrefix(rootPath)
+            else curPath
+        }
+        is NavNode.SafDir -> "/" + stack.filterIsInstance<NavNode.SafDir>().joinToString("/") { it.title }
+        is NavNode.CategoryDir -> "Categorías / ${node.title}"
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FilesScreen(
@@ -418,7 +432,10 @@ fun FilesScreen(
                             if (searchMode) OutlinedTextField(value = searchQuery, onValueChange = { searchQuery = it }, placeholder = { Text("Filtrar archivos...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             else Column {
                                 Text(currentNode?.title ?: "Files", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                if (currentNode != null) Text("${entries.size} elementos · ${sortOrder.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (currentNode != null) {
+                                    val pathStr = buildBasePath(currentNode, navStack)
+                                    Text("$pathStr · ${entries.size}", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         },
                         navigationIcon = {
