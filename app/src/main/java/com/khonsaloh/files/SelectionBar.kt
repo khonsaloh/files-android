@@ -19,6 +19,7 @@ fun SelectionTopBar(
     onShare: () -> Unit,
     onToggleHide: () -> Unit,
     onRename: () -> Unit,
+    onCompress: () -> Unit,
     onToggleFav: () -> Unit,
     onExtract: () -> Unit
 ) {
@@ -48,6 +49,7 @@ fun SelectionTopBar(
             IconButton(onClick = { showOverflow = true }) { Icon(Icons.Default.MoreVert, "Más opciones") }
             DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
                 DropdownMenuItem(text = { Text("Seleccionar todo") }, onClick = { showOverflow = false; onSelectAll() })
+                DropdownMenuItem(text = { Text("Comprimir (.zip)") }, onClick = { showOverflow = false; onCompress() })
                 if (hasFiles) {
                     DropdownMenuItem(text = { Text("Compartir") }, onClick = { showOverflow = false; onShare() })
                 }

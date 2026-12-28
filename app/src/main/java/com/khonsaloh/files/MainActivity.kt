@@ -127,6 +127,8 @@ fun FilesScreen(
     var clipboard by remember { mutableStateOf<ClipboardState?>(null) }
     var showNewFolder by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
+    var compressTargets by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
+    var compressName by remember { mutableStateOf("") }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         hasLocalPerm = hasAllFilesPermission()
@@ -206,6 +208,25 @@ fun FilesScreen(
                 }) { Text("Guardar") }
             },
             dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancelar") } }
+        )
+    }
+
+    if (compressTargets.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { compressTargets = emptyList() }, title = { Text("Comprimir a ZIP") },
+            text = { OutlinedTextField(value = compressName, onValueChange = { compressName = it }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val list = compressTargets; val zName = compressName.trim(); compressTargets = emptyList()
+                    if (zName.isNotEmpty()) scope.launch {
+                        Toast.makeText(context, "Comprimiendo...", Toast.LENGTH_SHORT).show()
+                        val ok = withContext(Dispatchers.IO) { createZipArchive(context, list, currentNode, zName) }
+                        if (ok) { refreshTrigger++; Toast.makeText(context, "ZIP creado", Toast.LENGTH_SHORT).show() }
+                        else Toast.makeText(context, "Error al comprimir", Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("Comprimir") }
+            },
+            dismissButton = { TextButton(onClick = { compressTargets = emptyList() }) { Text("Cancelar") } }
         )
     }
 
@@ -295,6 +316,11 @@ fun FilesScreen(
                             hiddenNames = updated; prefs.edit().putStringSet("hidden_names", updated).apply(); selectedIds = emptySet()
                         },
                         onRename = { selectedItems.singleOrNull()?.let { renameText = it.name; renameTarget = it; selectedIds = emptySet() } },
+                        onCompress = {
+                            val list = selectedItems
+                            compressName = if (list.size == 1) list.first().name.substringBeforeLast(".") else "archivo"
+                            compressTargets = list; selectedIds = emptySet()
+                        },
                         onToggleFav = {
                             selectedItems.singleOrNull()?.localFile?.absolutePath?.let { p ->
                                 val u = if (p in favoritePaths) favoritePaths - p else favoritePaths + p

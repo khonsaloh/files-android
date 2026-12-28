@@ -174,3 +174,63 @@ private fun skipExact(s: InputStream, total: Long) {
         if (skipped <= 0) { if (s.read() == -1) break; rem-- } else rem -= skipped
     }
 }
+
+fun createZipArchive(context: Context, items: List<FileEntry>, destNode: NavNode?, zipBaseName: String): Boolean {
+    if (items.isEmpty() || destNode == null) return false
+    val cleanName = if (zipBaseName.lowercase().endsWith(".zip")) zipBaseName else "$zipBaseName.zip"
+    val outStream = when (destNode) {
+        is NavNode.LocalDir -> {
+            var target = File(destNode.file, cleanName)
+            var n = 1
+            while (target.exists()) { target = File(destNode.file, "${cleanName.dropLast(4)}_$n.zip"); n++ }
+            target.outputStream()
+        }
+        is NavNode.SafDir -> {
+            val parent = DocumentFile.fromTreeUri(context, destNode.uri) ?: return false
+            val created = parent.createFile("application/zip", cleanName) ?: return false
+            context.contentResolver.openOutputStream(created.uri) ?: return false
+        }
+    }
+    java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(outStream)).use { zos ->
+        for (item in items) {
+            if (item.localFile != null) addLocalToZip(item.localFile, item.name, zos)
+            else if (item.safUri != null) {
+                val doc = if (item.isDirectory) DocumentFile.fromTreeUri(context, item.safUri) else DocumentFile.fromSingleUri(context, item.safUri)
+                if (doc != null) addSafToZip(context, doc, item.name, zos)
+            }
+        }
+    }
+    return true
+}
+
+private fun addLocalToZip(file: File, entryPath: String, zos: java.util.zip.ZipOutputStream) {
+    if (file.isDirectory) {
+        val children = file.listFiles() ?: emptyArray()
+        if (children.isEmpty()) {
+            zos.putNextEntry(java.util.zip.ZipEntry("$entryPath/"))
+            zos.closeEntry()
+        } else {
+            for (c in children) addLocalToZip(c, "$entryPath/${c.name}", zos)
+        }
+    } else {
+        zos.putNextEntry(java.util.zip.ZipEntry(entryPath))
+        file.inputStream().use { it.copyTo(zos) }
+        zos.closeEntry()
+    }
+}
+
+private fun addSafToZip(context: Context, doc: DocumentFile, entryPath: String, zos: java.util.zip.ZipOutputStream) {
+    if (doc.isDirectory) {
+        val children = doc.listFiles()
+        if (children.isEmpty()) {
+            zos.putNextEntry(java.util.zip.ZipEntry("$entryPath/"))
+            zos.closeEntry()
+        } else {
+            for (c in children) addSafToZip(context, c, "$entryPath/${c.name ?: "item"}", zos)
+        }
+    } else {
+        zos.putNextEntry(java.util.zip.ZipEntry(entryPath))
+        context.contentResolver.openInputStream(doc.uri)?.use { it.copyTo(zos) }
+        zos.closeEntry()
+    }
+}
