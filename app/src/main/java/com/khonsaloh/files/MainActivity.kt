@@ -171,6 +171,15 @@ fun FilesScreen(
     }
 
     val currentNode = navStack.lastOrNull()
+    DisposableEffect(currentNode) {
+        val dir = (currentNode as? NavNode.LocalDir)?.file
+        val observer = if (dir != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            object : android.os.FileObserver(dir, CREATE or DELETE or MOVED_TO or MOVED_FROM or CLOSE_WRITE) {
+                override fun onEvent(event: Int, path: String?) { refreshTrigger++ }
+            }.apply { startWatching() }
+        } else null
+        onDispose { observer?.stopWatching() }
+    }
     LaunchedEffect(currentNode, sortOrder, hiddenNames, showHidden, searchQuery, refreshTrigger) {
         selectedIds = emptySet()
         val node = currentNode ?: return@LaunchedEffect
