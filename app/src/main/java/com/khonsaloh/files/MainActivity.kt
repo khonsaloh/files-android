@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
 import android.text.format.DateFormat
 import android.text.format.Formatter
 import android.widget.Toast
@@ -34,10 +36,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Date
 
 enum class SortOrder(val label: String) {
@@ -46,13 +50,19 @@ enum class SortOrder(val label: String) {
     SIZE("Mayor tamaño")
 }
 
+sealed class NavNode(val title: String) {
+    class LocalDir(val file: File) : NavNode(if (file == Environment.getExternalStorageDirectory()) "Almacenamiento" else file.name)
+    class SafDir(val name: String, val uri: Uri) : NavNode(name)
+}
+
 data class FileEntry(
     val name: String,
-    val uri: Uri,
     val isDirectory: Boolean,
     val lastModified: Long,
     val size: Long,
-    val mimeType: String?
+    val mimeType: String?,
+    val localFile: File? = null,
+    val safUri: Uri? = null
 )
 
 class MainActivity : ComponentActivity() {
@@ -75,6 +85,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+fun hasAllFilesPermission(): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else true
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FilesScreen() {
@@ -82,7 +98,7 @@ fun FilesScreen() {
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("files_prefs", Context.MODE_PRIVATE) }
 
-    var rootUriStr by remember { mutableStateOf(prefs.getString("root_uri", null)) }
+    var hasLocalPerm by remember { mutableStateOf(hasAllFilesPermission()) }
     var sortOrder by remember {
         val saved = prefs.getString("sort_order", SortOrder.RECENT.name) ?: SortOrder.RECENT.name
         mutableStateOf(runCatching { SortOrder.valueOf(saved) }.getOrDefault(SortOrder.RECENT))
@@ -95,16 +111,24 @@ fun FilesScreen() {
     var searchQuery by remember { mutableStateOf("") }
     var refreshTrigger by remember { mutableIntStateOf(0) }
 
-    val navStack = remember { mutableStateListOf<Pair<String, Uri>>() }
+    val navStack = remember { mutableStateListOf<NavNode>() }
     var entries by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
 
-    // Estados para menu contextual (pulsacion larga), renombrar y borrar
     var selectedItem by remember { mutableStateOf<FileEntry?>(null) }
     var renameTarget by remember { mutableStateOf<FileEntry?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<FileEntry?>(null) }
+
+    val permLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        hasLocalPerm = hasAllFilesPermission()
+        if (hasLocalPerm && navStack.isEmpty()) {
+            navStack.add(NavNode.LocalDir(Environment.getExternalStorageDirectory()))
+        }
+    }
 
     val openTreeLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -112,44 +136,69 @@ fun FilesScreen() {
         if (uri != null) {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
-            prefs.edit().putString("root_uri", uri.toString()).apply()
-            rootUriStr = uri.toString()
+            prefs.edit().putString("saf_uri", uri.toString()).apply()
+            val doc = DocumentFile.fromTreeUri(context, uri)
             navStack.clear()
+            navStack.add(NavNode.SafDir(doc?.name ?: "SAF", uri))
         }
     }
 
-    LaunchedEffect(rootUriStr) {
-        val uStr = rootUriStr ?: return@LaunchedEffect
-        val rootDoc = DocumentFile.fromTreeUri(context, Uri.parse(uStr))
-        if (rootDoc != null && rootDoc.canRead()) {
-            navStack.clear()
-            navStack.add((rootDoc.name ?: "Files") to rootDoc.uri)
+    LaunchedEffect(Unit) {
+        hasLocalPerm = hasAllFilesPermission()
+        if (hasLocalPerm) {
+            navStack.add(NavNode.LocalDir(Environment.getExternalStorageDirectory()))
         } else {
-            rootUriStr = null
+            val savedSaf = prefs.getString("saf_uri", null)
+            if (savedSaf != null) {
+                val uri = Uri.parse(savedSaf)
+                val doc = DocumentFile.fromTreeUri(context, uri)
+                if (doc != null && doc.canRead()) {
+                    navStack.add(NavNode.SafDir(doc.name ?: "SAF", uri))
+                }
+            }
         }
     }
 
-    val currentDir = navStack.lastOrNull()
+    val currentNode = navStack.lastOrNull()
 
-    LaunchedEffect(currentDir, sortOrder, hiddenNames, showHidden, searchQuery, refreshTrigger) {
-        val (_, dirUri) = currentDir ?: return@LaunchedEffect
+    LaunchedEffect(currentNode, sortOrder, hiddenNames, showHidden, searchQuery, refreshTrigger) {
+        val node = currentNode ?: return@LaunchedEffect
         isLoading = true
         entries = withContext(Dispatchers.IO) {
-            val doc = DocumentFile.fromTreeUri(context, dirUri) ?: return@withContext emptyList()
             val q = searchQuery.trim().lowercase()
-            doc.listFiles()
-                .mapNotNull { f ->
-                    val name = f.name ?: return@mapNotNull null
-                    if (!showHidden && (name in hiddenNames || name.startsWith("."))) return@mapNotNull null
-                    if (q.isNotEmpty() && !name.lowercase().contains(q)) return@mapNotNull null
-                    FileEntry(
-                        name = name,
-                        uri = f.uri,
-                        isDirectory = f.isDirectory,
-                        lastModified = f.lastModified(),
-                        size = f.length(),
-                        mimeType = f.type
-                    )
+            val rawList: List<FileEntry> = when (node) {
+                is NavNode.LocalDir -> {
+                    (node.file.listFiles() ?: emptyArray()).map { f ->
+                        FileEntry(
+                            name = f.name,
+                            isDirectory = f.isDirectory,
+                            lastModified = f.lastModified(),
+                            size = f.length(),
+                            mimeType = null,
+                            localFile = f
+                        )
+                    }
+                }
+                is NavNode.SafDir -> {
+                    val doc = DocumentFile.fromTreeUri(context, node.uri)
+                    (doc?.listFiles() ?: emptyArray()).mapNotNull { f ->
+                        val name = f.name ?: return@mapNotNull null
+                        FileEntry(
+                            name = name,
+                            isDirectory = f.isDirectory,
+                            lastModified = f.lastModified(),
+                            size = f.length(),
+                            mimeType = f.type,
+                            safUri = f.uri
+                        )
+                    }
+                }
+            }
+            rawList
+                .filter { item ->
+                    val passHidden = showHidden || (item.name !in hiddenNames && !item.name.startsWith("."))
+                    val passQuery = q.isEmpty() || item.name.lowercase().contains(q)
+                    passHidden && passQuery
                 }
                 .sortedWith(
                     compareByDescending<FileEntry> { it.isDirectory }
@@ -174,7 +223,6 @@ fun FilesScreen() {
         }
     }
 
-    // Hoja inferior de acciones al mantener pulsado
     selectedItem?.let { item ->
         val isHidden = item.name in hiddenNames || item.name.startsWith(".")
         ModalBottomSheet(onDismissRequest = { selectedItem = null }) {
@@ -215,7 +263,7 @@ fun FilesScreen() {
                         headlineContent = { Text("Compartir") },
                         leadingContent = { Icon(Icons.Default.Share, contentDescription = null) },
                         modifier = Modifier.clickable {
-                            shareFileWithSystem(context, item)
+                            shareItem(context, item)
                             selectedItem = null
                         }
                     )
@@ -234,7 +282,6 @@ fun FilesScreen() {
         }
     }
 
-    // Dialogo de renombrar
     renameTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { renameTarget = null },
@@ -253,53 +300,45 @@ fun FilesScreen() {
                     if (newName.isNotEmpty() && newName != target.name) {
                         scope.launch {
                             val ok = withContext(Dispatchers.IO) {
-                                DocumentFile.fromSingleUri(context, target.uri)?.renameTo(newName) == true
+                                if (target.localFile != null) {
+                                    target.localFile.renameTo(File(target.localFile.parentFile, newName))
+                                } else if (target.safUri != null) {
+                                    DocumentFile.fromSingleUri(context, target.safUri)?.renameTo(newName) == true
+                                } else false
                             }
-                            if (ok) {
-                                refreshTrigger++
-                            } else {
-                                Toast.makeText(context, "No se pudo renombrar", Toast.LENGTH_SHORT).show()
-                            }
+                            if (ok) refreshTrigger++ else Toast.makeText(context, "No se pudo renombrar", Toast.LENGTH_SHORT).show()
                         }
                     }
                     renameTarget = null
                 }) { Text("Guardar") }
             },
-            dismissButton = {
-                TextButton(onClick = { renameTarget = null }) { Text("Cancelar") }
-            }
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancelar") } }
         )
     }
 
-    // Dialogo de confirmar borrado
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("Eliminar elemento") },
-            text = { Text("¿Seguro que quieres borrar \"${target.name}\"? Esta acción no se puede deshacer.") },
+            text = { Text("¿Seguro que quieres borrar \"${target.name}\"?") },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) {
-                            val doc = if (target.isDirectory) {
-                                DocumentFile.fromTreeUri(context, target.uri)
-                            } else {
-                                DocumentFile.fromSingleUri(context, target.uri)
-                            }
-                            doc?.delete() == true
+                            if (target.localFile != null) {
+                                target.localFile.deleteRecursively()
+                            } else if (target.safUri != null) {
+                                val doc = if (target.isDirectory) DocumentFile.fromTreeUri(context, target.safUri)
+                                          else DocumentFile.fromSingleUri(context, target.safUri)
+                                doc?.delete() == true
+                            } else false
                         }
-                        if (ok) {
-                            refreshTrigger++
-                        } else {
-                            Toast.makeText(context, "No se pudo eliminar", Toast.LENGTH_SHORT).show()
-                        }
+                        if (ok) refreshTrigger++ else Toast.makeText(context, "No se pudo eliminar", Toast.LENGTH_SHORT).show()
                     }
                     deleteTarget = null
                 }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") }
-            }
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") } }
         )
     }
 
@@ -318,13 +357,13 @@ fun FilesScreen() {
                     } else {
                         Column {
                             Text(
-                                text = currentDir?.first ?: "Files",
+                                text = currentNode?.title ?: "Files",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            if (currentDir != null) {
+                            if (currentNode != null) {
                                 Text(
                                     text = "${entries.size} elementos · ${sortOrder.label}",
                                     style = MaterialTheme.typography.labelSmall,
@@ -346,7 +385,7 @@ fun FilesScreen() {
                     }
                 },
                 actions = {
-                    if (!searchMode && currentDir != null) {
+                    if (!searchMode && currentNode != null) {
                         IconButton(onClick = { searchMode = true }) {
                             Icon(Icons.Default.Search, contentDescription = "Buscar")
                         }
@@ -378,35 +417,46 @@ fun FilesScreen() {
                             }
                         }
                     }
+                    // Boton rapido: si estamos en SAF vuelve a local, o abre selector SAF (Termux)
+                    if (hasLocalPerm && currentNode is NavNode.SafDir) {
+                        IconButton(onClick = {
+                            navStack.clear()
+                            navStack.add(NavNode.LocalDir(Environment.getExternalStorageDirectory()))
+                        }) {
+                            Icon(Icons.Default.Smartphone, contentDescription = "Almacenamiento interno")
+                        }
+                    }
                     IconButton(onClick = { openTreeLauncher.launch(null) }) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = "Elegir carpeta SAF")
+                        Icon(Icons.Default.FolderOpen, contentDescription = "Abrir Termux / SAF")
                     }
                 }
             )
         }
     ) { innerPadding ->
-        if (rootUriStr == null) {
+        if (currentNode == null) {
             Box(
                 modifier = Modifier.fillMaxSize().padding(innerPadding).padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Default.FolderOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(56.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                    Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(12.dp))
-                    Text("Selecciona una carpeta raíz SAF", style = MaterialTheme.typography.titleMedium)
+                    Text("Acceso a archivos", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Elige almacenamiento interno, SD o la carpeta home de Termux.",
+                        "Concede acceso al almacenamiento interno o abre una carpeta SAF (como Termux).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(16.dp))
-                    Button(onClick = { openTreeLauncher.launch(null) }) {
-                        Text("Elegir carpeta")
+                    Button(onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
+                            permLauncher.launch(intent)
+                        }
+                    }) { Text("Permitir almacenamiento interno") }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = { openTreeLauncher.launch(null) }) {
+                        Text("Abrir carpeta SAF (Termux)")
                     }
                 }
             }
@@ -419,7 +469,7 @@ fun FilesScreen() {
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
                 contentPadding = PaddingValues(vertical = 4.dp)
             ) {
-                items(entries, key = { it.uri.toString() }) { item ->
+                items(entries, key = { it.localFile?.absolutePath ?: it.safUri.toString() }) { item ->
                     val isHiddenItem = item.name in hiddenNames || item.name.startsWith(".")
                     Row(
                         modifier = Modifier
@@ -429,9 +479,10 @@ fun FilesScreen() {
                                     if (item.isDirectory) {
                                         searchMode = false
                                         searchQuery = ""
-                                        navStack.add(item.name to item.uri)
+                                        if (item.localFile != null) navStack.add(NavNode.LocalDir(item.localFile))
+                                        else if (item.safUri != null) navStack.add(NavNode.SafDir(item.name, item.safUri))
                                     } else {
-                                        openFileWithSystem(context, item)
+                                        openItem(context, item)
                                     }
                                 },
                                 onLongClick = { selectedItem = item }
@@ -470,27 +521,30 @@ fun FilesScreen() {
     }
 }
 
-private fun openFileWithSystem(context: Context, item: FileEntry) {
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(item.uri, item.mimeType ?: "*/*")
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    runCatching {
-        context.startActivity(Intent.createChooser(intent, item.name))
-    }.onFailure {
-        Toast.makeText(context, "No hay aplicación para abrir ${item.name}", Toast.LENGTH_SHORT).show()
+private fun getUriForItem(context: Context, item: FileEntry): Uri? {
+    return item.safUri ?: item.localFile?.let {
+        runCatching { FileProvider.getUriForFile(context, "${context.packageName}.provider", it) }.getOrNull()
     }
 }
 
-private fun shareFileWithSystem(context: Context, item: FileEntry) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = item.mimeType ?: "*/*"
-        putExtra(Intent.EXTRA_STREAM, item.uri)
+private fun openItem(context: Context, item: FileEntry) {
+    val uri = getUriForItem(context, item) ?: return
+    val mime = item.mimeType ?: android.webkit.MimeTypeMap.getSingleton()
+        .getMimeTypeFromExtension(item.name.substringAfterLast(".", "").lowercase()) ?: "*/*"
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mime)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    runCatching {
-        context.startActivity(Intent.createChooser(intent, "Compartir ${item.name}"))
-    }.onFailure {
-        Toast.makeText(context, "No se pudo compartir ${item.name}", Toast.LENGTH_SHORT).show()
+    runCatching { context.startActivity(Intent.createChooser(intent, item.name)) }
+        .onFailure { Toast.makeText(context, "No hay aplicación para abrir ${item.name}", Toast.LENGTH_SHORT).show() }
+}
+
+private fun shareItem(context: Context, item: FileEntry) {
+    val uri = getUriForItem(context, item) ?: return
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = item.mimeType ?: "*/*"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
+    runCatching { context.startActivity(Intent.createChooser(intent, "Compartir ${item.name}")) }
 }
