@@ -432,6 +432,12 @@ fun FilesScreen(
                                         )
                                     }
                                 }
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text(if (isGridView) "Vista en lista" else "Vista en cuadrícula") },
+                                    onClick = { isGridView = !isGridView; prefs.edit().putBoolean("is_grid_view", isGridView).apply(); showSortMenu = false },
+                                    trailingIcon = { Icon(if (isGridView) Icons.Default.ViewList else Icons.Default.GridView, null) }
+                                )
                             }
                         }
                     )
