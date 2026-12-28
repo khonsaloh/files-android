@@ -371,6 +371,13 @@ fun FilesScreen(
                                 favoritePaths = u; prefs.edit().putStringSet("favorite_paths", u).apply(); selectedIds = emptySet()
                             }
                         },
+                        onCopyPath = {
+                            val paths = selectedItems.joinToString("\n") { it.localFile?.absolutePath ?: it.safUri.toString() }
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("Ruta", paths))
+                            Toast.makeText(context, "Ruta copiada", Toast.LENGTH_SHORT).show()
+                            selectedIds = emptySet()
+                        },
                         onProperties = { propertiesTargets = selectedItems; selectedIds = emptySet() },
                         onExtract = {
                             selectedItems.singleOrNull()?.let { arch ->

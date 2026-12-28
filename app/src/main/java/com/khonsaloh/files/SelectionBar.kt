@@ -21,6 +21,7 @@ fun SelectionTopBar(
     onRename: () -> Unit,
     onCompress: () -> Unit,
     onProperties: () -> Unit,
+    onCopyPath: () -> Unit,
     onToggleFav: () -> Unit,
     onExtract: () -> Unit
 ) {
@@ -64,6 +65,7 @@ fun SelectionTopBar(
                 if (singleArchive != null) {
                     DropdownMenuItem(text = { Text("Extraer aquí") }, onClick = { showOverflow = false; onExtract() })
                 }
+                DropdownMenuItem(text = { Text("Copiar ruta") }, onClick = { showOverflow = false; onCopyPath() })
                 DropdownMenuItem(text = { Text("Propiedades") }, onClick = { showOverflow = false; onProperties() })
             }
         }
