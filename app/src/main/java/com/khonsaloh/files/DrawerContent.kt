@@ -1,4 +1,3 @@
-@OptIn(ExperimentalFoundationApi::class)
 package com.khonsaloh.files
 
 import android.net.Uri
@@ -22,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppDrawerSheet(
     hasLocalPerm: Boolean,
