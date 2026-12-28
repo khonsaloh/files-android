@@ -192,6 +192,7 @@ fun AppDrawerSheet(
                 Spacer(Modifier.height(6.dp)); HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 Text("Categorías", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
                 val cats = listOf(
+                    Triple(MediaCategory.RECENT, "Recientes", Icons.Default.History),
                     Triple(MediaCategory.IMAGES, "Imágenes", Icons.Default.Image),
                     Triple(MediaCategory.AUDIO, "Audio", Icons.Default.AudioFile),
                     Triple(MediaCategory.VIDEOS, "Vídeos", Icons.Default.VideoLibrary)

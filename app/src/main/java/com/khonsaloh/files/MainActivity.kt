@@ -578,7 +578,8 @@ fun FilesScreen(
                                 Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal, color = if (isHiddenItem) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                                 if (showListMeta) {
                                     val dateStr = DateFormat.format("dd/MM/yy HH:mm", Date(item.lastModified)).toString()
-                                    Text(if (item.isDirectory) dateStr else "${Formatter.formatShortFileSize(context, item.size)} · $dateStr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val folderTag = if (currentNode is NavNode.CategoryDir) " · ${item.localFile?.parentFile?.name ?: ""}" else ""
+                                    Text(if (item.isDirectory) dateStr else "${Formatter.formatShortFileSize(context, item.size)} · $dateStr$folderTag", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
