@@ -21,7 +21,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
@@ -119,6 +124,7 @@ fun FilesScreen(
         }.toMap())
     }
     var showHidden by remember { mutableStateOf(false) }
+    var isGridView by remember { mutableStateOf(prefs.getBoolean("is_grid_view", false)) }
     var searchMode by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var refreshTrigger by remember { mutableIntStateOf(0) }
@@ -467,6 +473,43 @@ fun FilesScreen(
                 }
             } else if (isLoading) {
                 Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else if (isGridView) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.fillMaxSize().padding(innerPadding),
+                    contentPadding = PaddingValues(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(entries, key = { it.id }) { item ->
+                        val isSelected = item.id in selectedIds
+                        Column(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f))
+                                .combinedClickable(
+                                    onClick = {
+                                        if (selectedIds.isNotEmpty()) selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
+                                        else if (item.isDirectory) {
+                                            searchMode = false; searchQuery = ""
+                                            item.localFile?.let { navStack.add(NavNode.LocalDir(it)) } ?: item.safUri?.let { navStack.add(NavNode.SafDir(item.name, it)) }
+                                        } else openItem(context, item)
+                                    },
+                                    onLongClick = { selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id }
+                                )
+                                .padding(4.dp)
+                        ) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp))) {
+                                FileThumbnail(item = item, modifier = Modifier.fillMaxSize(), iconSize = 40)
+                                if (isSelected) {
+                                    Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp))
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 2.dp))
+                        }
+                    }
+                }
             } else {
                 LazyColumn(Modifier.fillMaxSize().padding(innerPadding), contentPadding = PaddingValues(vertical = 4.dp)) {
                     items(entries, key = { it.id }) { item ->
@@ -478,36 +521,22 @@ fun FilesScreen(
                                 .background(if (isSelected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f) else Color.Transparent)
                                 .combinedClickable(
                                     onClick = {
-                                        if (selectedIds.isNotEmpty()) {
-                                            selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
-                                        } else if (item.isDirectory) {
+                                        if (selectedIds.isNotEmpty()) selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
+                                        else if (item.isDirectory) {
                                             searchMode = false; searchQuery = ""
                                             item.localFile?.let { navStack.add(NavNode.LocalDir(it)) } ?: item.safUri?.let { navStack.add(NavNode.SafDir(item.name, it)) }
-                                        } else {
-                                            openItem(context, item)
-                                        }
+                                        } else openItem(context, item)
                                     },
-                                    onLongClick = {
-                                        selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
-                                    }
+                                    onLongClick = { selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id }
                                 )
                                 .padding(horizontal = 16.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = when {
-                                    isSelected -> Icons.Default.CheckCircle
-                                    item.isDirectory -> Icons.Default.Folder
-                                    else -> Icons.AutoMirrored.Filled.InsertDriveFile
-                                },
-                                contentDescription = null,
-                                modifier = Modifier.size(30.dp),
-                                tint = when {
-                                    isSelected -> MaterialTheme.colorScheme.primary
-                                    item.isDirectory -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.secondary
-                                }
-                            )
+                            if (isSelected) {
+                                Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(34.dp), tint = MaterialTheme.colorScheme.primary)
+                            } else {
+                                FileThumbnail(item = item, modifier = Modifier.size(34.dp).clip(RoundedCornerShape(6.dp)), iconSize = 24)
+                            }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal, color = if (isHiddenItem) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
