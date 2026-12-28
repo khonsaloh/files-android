@@ -136,6 +136,7 @@ fun FilesScreen(
     var newFolderName by remember { mutableStateOf("") }
     var compressTargets by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
     var compressName by remember { mutableStateOf("") }
+    var propertiesTargets by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         hasLocalPerm = hasAllFilesPermission()
@@ -216,6 +217,10 @@ fun FilesScreen(
             },
             dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancelar") } }
         )
+    }
+
+    if (propertiesTargets.isNotEmpty()) {
+        PropertiesDialog(items = propertiesTargets, onDismiss = { propertiesTargets = emptyList() })
     }
 
     if (compressTargets.isNotEmpty()) {
@@ -347,6 +352,7 @@ fun FilesScreen(
                                 favoritePaths = u; prefs.edit().putStringSet("favorite_paths", u).apply(); selectedIds = emptySet()
                             }
                         },
+                        onProperties = { propertiesTargets = selectedItems; selectedIds = emptySet() },
                         onExtract = {
                             selectedItems.singleOrNull()?.let { arch ->
                                 selectedIds = emptySet()
