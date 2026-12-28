@@ -1,3 +1,4 @@
+@OptIn(ExperimentalFoundationApi::class)
 package com.khonsaloh.files
 
 import android.net.Uri
@@ -86,14 +87,18 @@ fun AppDrawerSheet(
                 Text("Mantén pulsada una carpeta para fijarla", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
             } else {
                 favs.forEach { f ->
-                    NavigationDrawerItem(
-                        icon = { Icon(Icons.Default.Folder, null) },
-                        label = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        badge = { IconButton(onClick = { onRemoveFav(f.absolutePath) }, modifier = Modifier.size(24.dp)) { Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp)) } },
-                        selected = (currentNode as? NavNode.LocalDir)?.file == f,
-                        onClick = { onSelectNode(NavNode.LocalDir(f)) },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-                    )
+                    Surface(
+                        color = if ((currentNode as? NavNode.LocalDir)?.file == f) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                        shape = CircleShape,
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding).fillMaxWidth().height(56.dp)
+                            .combinedClickable(onClick = { onSelectNode(NavNode.LocalDir(f)) }, onLongClick = { onRemoveFav(f.absolutePath) })
+                    ) {
+                        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Folder, null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 }
             }
 
@@ -102,14 +107,18 @@ fun AppDrawerSheet(
             savedSafUris.forEach { uriStr ->
                 val uri = Uri.parse(uriStr)
                 val label = remember(uriStr) { DocumentFile.fromTreeUri(context, uri)?.name ?: uri.lastPathSegment ?: "SAF" }
-                NavigationDrawerItem(
-                    icon = { Icon(Icons.Default.FolderSpecial, null) },
-                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    badge = { IconButton(onClick = { onRemoveSaf(uriStr) }, modifier = Modifier.size(24.dp)) { Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp)) } },
-                    selected = (currentNode as? NavNode.SafDir)?.uri == uri,
-                    onClick = { onSelectNode(NavNode.SafDir(label, uri)) },
-                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-                )
+                Surface(
+                    color = if ((currentNode as? NavNode.SafDir)?.uri == uri) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                    shape = CircleShape,
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding).fillMaxWidth().height(56.dp)
+                        .combinedClickable(onClick = { onSelectNode(NavNode.SafDir(label, uri)) }, onLongClick = { onRemoveSaf(uriStr) })
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.FolderSpecial, null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
             NavigationDrawerItem(
                 icon = { Icon(Icons.Default.Add, null) },
