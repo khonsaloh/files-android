@@ -130,6 +130,7 @@ fun FilesScreen(
     }
     var showHidden by remember { mutableStateOf(false) }
     var isGridView by remember { mutableStateOf(prefs.getBoolean("is_grid_view", false)) }
+    var showListMeta by remember { mutableStateOf(prefs.getBoolean("show_list_meta", true)) }
     var searchMode by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var refreshTrigger by remember { mutableIntStateOf(0) }
@@ -340,7 +341,7 @@ fun FilesScreen(
         drawerContent = {
             AppDrawerSheet(
                 hasLocalPerm = hasLocalPerm, currentNode = currentNode, favoritePaths = favoritePaths,
-                savedSafUris = savedSafUris, aliases = aliases, currentTheme = currentTheme, currentAccent = currentAccent,
+                savedSafUris = savedSafUris, aliases = aliases, currentTheme = currentTheme, currentAccent = currentAccent, showListMeta = showListMeta,
                 onSelectNode = { navStack.clear(); navStack.add(it); scope.launch { drawerState.close() } },
                 onRequestPerm = {
                     scope.launch { drawerState.close() }
@@ -359,7 +360,8 @@ fun FilesScreen(
                     prefs.edit().putStringSet("saf_uris", u).putStringSet("shortcut_aliases", ua.map { "${it.key}||${it.value}" }.toSet()).apply()
                 },
                 onAddSaf = { scope.launch { drawerState.close() }; openTreeLauncher.launch(null) },
-                onThemeChange = onThemeChange, onAccentChange = onAccentChange
+                onThemeChange = onThemeChange, onAccentChange = onAccentChange,
+                onShowListMetaChange = { showListMeta = it; prefs.edit().putBoolean("show_list_meta", it).apply() }
             )
         }
     ) {
@@ -574,8 +576,10 @@ fun FilesScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal, color = if (isHiddenItem) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-                                val dateStr = DateFormat.format("dd/MM/yy HH:mm", Date(item.lastModified)).toString()
-                                Text(if (item.isDirectory) dateStr else "${Formatter.formatShortFileSize(context, item.size)} · $dateStr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (showListMeta) {
+                                    val dateStr = DateFormat.format("dd/MM/yy HH:mm", Date(item.lastModified)).toString()
+                                    Text(if (item.isDirectory) dateStr else "${Formatter.formatShortFileSize(context, item.size)} · $dateStr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }

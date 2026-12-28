@@ -30,6 +30,7 @@ fun AppDrawerSheet(
     aliases: Map<String, String>,
     currentTheme: ThemeMode,
     currentAccent: AppAccent,
+    showListMeta: Boolean,
     onSelectNode: (NavNode) -> Unit,
     onRequestPerm: () -> Unit,
     onRenameShortcut: (String, String) -> Unit,
@@ -37,7 +38,8 @@ fun AppDrawerSheet(
     onRemoveSaf: (String) -> Unit,
     onAddSaf: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
-    onAccentChange: (AppAccent) -> Unit
+    onAccentChange: (AppAccent) -> Unit,
+    onShowListMetaChange: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     var showSettings by remember { mutableStateOf(false) }
@@ -129,6 +131,15 @@ fun AppDrawerSheet(
                                 contentAlignment = Alignment.Center
                             ) { if (sel) Icon(Icons.Default.Check, itemAccent.label, tint = Color.White, modifier = Modifier.size(16.dp)) }
                         }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { onShowListMetaChange(!showListMeta) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Mostrar tamaño y fecha", style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = showListMeta, onCheckedChange = onShowListMetaChange)
                     }
                 }
             },
