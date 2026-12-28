@@ -21,7 +21,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -138,6 +140,8 @@ fun FilesScreen(
     }
 
     val navStack = remember { mutableStateListOf<NavNode>() }
+    val listStates = remember { mutableMapOf<String, LazyListState>() }
+    val gridStates = remember { mutableMapOf<String, LazyGridState>() }
     var entries by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -187,10 +191,11 @@ fun FilesScreen(
         } else null
         onDispose { observer?.stopWatching() }
     }
+    var lastLoadedNode by remember { mutableStateOf<NavNode?>(null) }
     LaunchedEffect(currentNode, sortOrder, hiddenNames, showHidden, searchQuery, refreshTrigger) {
         selectedIds = emptySet()
         val node = currentNode ?: return@LaunchedEffect
-        isLoading = true
+        if (node != lastLoadedNode) { isLoading = true; lastLoadedNode = node }
         entries = withContext(Dispatchers.IO) {
             val q = searchQuery.trim().lowercase()
             val raw = when (node) {
@@ -479,7 +484,10 @@ fun FilesScreen(
             } else if (isLoading) {
                 Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else if (isGridView) {
+                val gKey = currentNode.title + "_" + navStack.size
+                val gState = gridStates.getOrPut(gKey) { LazyGridState() }
                 LazyVerticalGrid(
+                    state = gState,
                     columns = GridCells.Fixed(3),
                     modifier = Modifier.fillMaxSize().padding(innerPadding),
                     contentPadding = PaddingValues(6.dp),
@@ -516,7 +524,9 @@ fun FilesScreen(
                     }
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize().padding(innerPadding), contentPadding = PaddingValues(vertical = 4.dp)) {
+                val lKey = currentNode.title + "_" + navStack.size
+                val lState = listStates.getOrPut(lKey) { LazyListState() }
+                LazyColumn(state = lState, modifier = Modifier.fillMaxSize().padding(innerPadding), contentPadding = PaddingValues(vertical = 4.dp)) {
                     items(entries, key = { it.id }) { item ->
                         val isHiddenItem = item.name in hiddenNames || item.name.startsWith(".")
                         val isSelected = item.id in selectedIds
