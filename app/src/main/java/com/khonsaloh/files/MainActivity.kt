@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Date
 
@@ -77,6 +79,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun FilesScreen() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("files_prefs", Context.MODE_PRIVATE) }
 
     var rootUriStr by remember { mutableStateOf(prefs.getString("root_uri", null)) }
@@ -90,11 +93,18 @@ fun FilesScreen() {
     var showHidden by remember { mutableStateOf(false) }
     var searchMode by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var refreshTrigger by remember { mutableIntStateOf(0) }
 
     val navStack = remember { mutableStateListOf<Pair<String, Uri>>() }
     var entries by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
+
+    // Estados para menu contextual (pulsacion larga), renombrar y borrar
+    var selectedItem by remember { mutableStateOf<FileEntry?>(null) }
+    var renameTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<FileEntry?>(null) }
 
     val openTreeLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -121,7 +131,7 @@ fun FilesScreen() {
 
     val currentDir = navStack.lastOrNull()
 
-    LaunchedEffect(currentDir, sortOrder, hiddenNames, showHidden, searchQuery) {
+    LaunchedEffect(currentDir, sortOrder, hiddenNames, showHidden, searchQuery, refreshTrigger) {
         val (_, dirUri) = currentDir ?: return@LaunchedEffect
         isLoading = true
         entries = withContext(Dispatchers.IO) {
@@ -162,6 +172,135 @@ fun FilesScreen() {
         } else if (navStack.size > 1) {
             navStack.removeAt(navStack.lastIndex)
         }
+    }
+
+    // Hoja inferior de acciones al mantener pulsado
+    selectedItem?.let { item ->
+        val isHidden = item.name in hiddenNames || item.name.startsWith(".")
+        ModalBottomSheet(onDismissRequest = { selectedItem = null }) {
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+                HorizontalDivider()
+                ListItem(
+                    headlineContent = { Text(if (isHidden) "Dejar de ocultar" else "Ocultar de la lista") },
+                    leadingContent = {
+                        Icon(if (isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff, contentDescription = null)
+                    },
+                    modifier = Modifier.clickable {
+                        val updated = hiddenNames.toMutableSet()
+                        if (item.name in updated) updated.remove(item.name) else updated.add(item.name)
+                        hiddenNames = updated
+                        prefs.edit().putStringSet("hidden_names", updated).apply()
+                        selectedItem = null
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("Renombrar") },
+                    leadingContent = { Icon(Icons.Default.Edit, contentDescription = null) },
+                    modifier = Modifier.clickable {
+                        renameText = item.name
+                        renameTarget = item
+                        selectedItem = null
+                    }
+                )
+                if (!item.isDirectory) {
+                    ListItem(
+                        headlineContent = { Text("Compartir") },
+                        leadingContent = { Icon(Icons.Default.Share, contentDescription = null) },
+                        modifier = Modifier.clickable {
+                            shareFileWithSystem(context, item)
+                            selectedItem = null
+                        }
+                    )
+                }
+                ListItem(
+                    headlineContent = { Text("Eliminar", color = MaterialTheme.colorScheme.error) },
+                    leadingContent = {
+                        Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    },
+                    modifier = Modifier.clickable {
+                        deleteTarget = item
+                        selectedItem = null
+                    }
+                )
+            }
+        }
+    }
+
+    // Dialogo de renombrar
+    renameTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Renombrar") },
+            text = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val newName = renameText.trim()
+                    if (newName.isNotEmpty() && newName != target.name) {
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                DocumentFile.fromSingleUri(context, target.uri)?.renameTo(newName) == true
+                            }
+                            if (ok) {
+                                refreshTrigger++
+                            } else {
+                                Toast.makeText(context, "No se pudo renombrar", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    renameTarget = null
+                }) { Text("Guardar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    // Dialogo de confirmar borrado
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Eliminar elemento") },
+            text = { Text("¿Seguro que quieres borrar "${target.name}"? Esta acción no se puede deshacer.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            val doc = if (target.isDirectory) {
+                                DocumentFile.fromTreeUri(context, target.uri)
+                            } else {
+                                DocumentFile.fromSingleUri(context, target.uri)
+                            }
+                            doc?.delete() == true
+                        }
+                        if (ok) {
+                            refreshTrigger++
+                        } else {
+                            Toast.makeText(context, "No se pudo eliminar", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    deleteTarget = null
+                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") }
+            }
+        )
     }
 
     Scaffold(
@@ -215,7 +354,7 @@ fun FilesScreen() {
                     IconButton(onClick = { showHidden = !showHidden }) {
                         Icon(
                             imageVector = if (showHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                            contentDescription = "Mostrar u ocultar carpetas ocultas",
+                            contentDescription = "Mostrar u ocultar ocultos",
                             tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -295,18 +434,7 @@ fun FilesScreen() {
                                         openFileWithSystem(context, item)
                                     }
                                 },
-                                onLongClick = {
-                                    val updated = hiddenNames.toMutableSet()
-                                    if (item.name in updated) {
-                                        updated.remove(item.name)
-                                        Toast.makeText(context, "Mostrando: ${item.name}", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        updated.add(item.name)
-                                        Toast.makeText(context, "Ocultado: ${item.name}", Toast.LENGTH_SHORT).show()
-                                    }
-                                    hiddenNames = updated
-                                    prefs.edit().putStringSet("hidden_names", updated).apply()
-                                }
+                                onLongClick = { selectedItem = item }
                             )
                             .padding(horizontal = 16.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -351,5 +479,18 @@ private fun openFileWithSystem(context: Context, item: FileEntry) {
         context.startActivity(Intent.createChooser(intent, item.name))
     }.onFailure {
         Toast.makeText(context, "No hay aplicación para abrir ${item.name}", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun shareFileWithSystem(context: Context, item: FileEntry) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = item.mimeType ?: "*/*"
+        putExtra(Intent.EXTRA_STREAM, item.uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    runCatching {
+        context.startActivity(Intent.createChooser(intent, "Compartir ${item.name}"))
+    }.onFailure {
+        Toast.makeText(context, "No se pudo compartir ${item.name}", Toast.LENGTH_SHORT).show()
     }
 }
