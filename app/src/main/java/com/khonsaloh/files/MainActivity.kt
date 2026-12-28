@@ -96,6 +96,7 @@ fun hasAllFilesPermission(): Boolean {
 fun FilesScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val prefs = remember { context.getSharedPreferences("files_prefs", Context.MODE_PRIVATE) }
 
     var hasLocalPerm by remember { mutableStateOf(hasAllFilesPermission()) }
@@ -105,6 +106,12 @@ fun FilesScreen() {
     }
     var hiddenNames by remember {
         mutableStateOf(prefs.getStringSet("hidden_names", emptySet())?.toSet() ?: emptySet())
+    }
+    var savedSafUris by remember {
+        val legacy = prefs.getString("saf_uri", null)
+        val initial = prefs.getStringSet("saf_uris", emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (legacy != null) initial.add(legacy)
+        mutableStateOf(initial.toSet())
     }
     var showHidden by remember { mutableStateOf(false) }
     var searchMode by remember { mutableStateOf(false) }
@@ -136,7 +143,9 @@ fun FilesScreen() {
         if (uri != null) {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
-            prefs.edit().putString("saf_uri", uri.toString()).apply()
+            val updated = savedSafUris.toMutableSet().apply { add(uri.toString()) }
+            savedSafUris = updated
+            prefs.edit().putStringSet("saf_uris", updated).apply()
             val doc = DocumentFile.fromTreeUri(context, uri)
             navStack.clear()
             navStack.add(NavNode.SafDir(doc?.name ?: "SAF", uri))
@@ -148,9 +157,9 @@ fun FilesScreen() {
         if (hasLocalPerm) {
             navStack.add(NavNode.LocalDir(Environment.getExternalStorageDirectory()))
         } else {
-            val savedSaf = prefs.getString("saf_uri", null)
-            if (savedSaf != null) {
-                val uri = Uri.parse(savedSaf)
+            val firstSaf = savedSafUris.firstOrNull()
+            if (firstSaf != null) {
+                val uri = Uri.parse(firstSaf)
                 val doc = DocumentFile.fromTreeUri(context, uri)
                 if (doc != null && doc.canRead()) {
                     navStack.add(NavNode.SafDir(doc.name ?: "SAF", uri))
@@ -214,12 +223,11 @@ fun FilesScreen() {
         isLoading = false
     }
 
-    BackHandler(enabled = searchMode || navStack.size > 1) {
-        if (searchMode) {
-            searchMode = false
-            searchQuery = ""
-        } else if (navStack.size > 1) {
-            navStack.removeAt(navStack.lastIndex)
+    BackHandler(enabled = drawerState.isOpen || searchMode || navStack.size > 1) {
+        when {
+            drawerState.isOpen -> scope.launch { drawerState.close() }
+            searchMode -> { searchMode = false; searchQuery = "" }
+            navStack.size > 1 -> navStack.removeAt(navStack.lastIndex)
         }
     }
 
@@ -342,177 +350,291 @@ fun FilesScreen() {
         )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    if (searchMode) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("Filtrar archivos...") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(modifier = Modifier.width(290.dp)) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = "Files",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                if (hasLocalPerm) {
+                    val rootLocal = Environment.getExternalStorageDirectory()
+                    val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+
+                    NavigationDrawerItem(
+                        icon = { Icon(Icons.Default.Smartphone, contentDescription = null) },
+                        label = { Text("Almacenamiento interno") },
+                        selected = (currentNode as? NavNode.LocalDir)?.file == rootLocal,
+                        onClick = {
+                            navStack.clear()
+                            navStack.add(NavNode.LocalDir(rootLocal))
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                    )
+                    if (downloads.exists()) {
+                        NavigationDrawerItem(
+                            icon = { Icon(Icons.Default.Download, contentDescription = null) },
+                            label = { Text("Descargas") },
+                            selected = (currentNode as? NavNode.LocalDir)?.file == downloads,
+                            onClick = {
+                                navStack.clear()
+                                navStack.add(NavNode.LocalDir(downloads))
+                                scope.launch { drawerState.close() }
+                            },
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                         )
-                    } else {
-                        Column {
-                            Text(
-                                text = currentNode?.title ?: "Files",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
+                    }
+                    if (docs.exists()) {
+                        NavigationDrawerItem(
+                            icon = { Icon(Icons.Default.Description, contentDescription = null) },
+                            label = { Text("Documentos") },
+                            selected = (currentNode as? NavNode.LocalDir)?.file == docs,
+                            onClick = {
+                                navStack.clear()
+                                navStack.add(NavNode.LocalDir(docs))
+                                scope.launch { drawerState.close() }
+                            },
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                        )
+                    }
+                } else {
+                    NavigationDrawerItem(
+                        icon = { Icon(Icons.Default.LockOpen, contentDescription = null) },
+                        label = { Text("Permitir almacenamiento") },
+                        selected = false,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                permLauncher.launch(intent)
+                            }
+                        },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                Text(
+                    text = "Carpetas SAF (Termux / SD)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+                )
+
+                savedSafUris.forEach { uriStr ->
+                    val uri = Uri.parse(uriStr)
+                    val doc = remember(uriStr) { DocumentFile.fromTreeUri(context, uri) }
+                    val label = doc?.name ?: uri.lastPathSegment ?: "SAF"
+                    NavigationDrawerItem(
+                        icon = { Icon(Icons.Default.Terminal, contentDescription = null) },
+                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        badge = {
+                            IconButton(
+                                onClick = {
+                                    val updated = savedSafUris.toMutableSet().apply { remove(uriStr) }
+                                    savedSafUris = updated
+                                    prefs.edit().putStringSet("saf_uris", updated).apply()
+                                },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Quitar acceso", modifier = Modifier.size(16.dp))
+                            }
+                        },
+                        selected = (currentNode as? NavNode.SafDir)?.uri == uri,
+                        onClick = {
+                            navStack.clear()
+                            navStack.add(NavNode.SafDir(label, uri))
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                    )
+                }
+
+                NavigationDrawerItem(
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    label = { Text("Añadir carpeta SAF...") },
+                    selected = false,
+                    onClick = {
+                        scope.launch { drawerState.close() }
+                        openTreeLauncher.launch(null)
+                    },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+            }
+        }
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        if (searchMode) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("Filtrar archivos...") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
                             )
-                            if (currentNode != null) {
+                        } else {
+                            Column {
                                 Text(
-                                    text = "${entries.size} elementos · ${sortOrder.label}",
+                                    text = currentNode?.title ?: "Files",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (currentNode != null) {
+                                    Text(
+                                        text = "${entries.size} elementos · ${sortOrder.label}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    navigationIcon = {
+                        if (searchMode) {
+                            IconButton(onClick = { searchMode = false; searchQuery = "" }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Cerrar búsqueda")
+                            }
+                        } else if (navStack.size > 1) {
+                            IconButton(onClick = { navStack.removeAt(navStack.lastIndex) }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás")
+                            }
+                        } else {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(Icons.Default.Menu, contentDescription = "Menú lateral")
+                            }
+                        }
+                    },
+                    actions = {
+                        if (!searchMode && currentNode != null) {
+                            IconButton(onClick = { searchMode = true }) {
+                                Icon(Icons.Default.Search, contentDescription = "Buscar")
+                            }
+                        }
+                        IconButton(onClick = { showHidden = !showHidden }) {
+                            Icon(
+                                imageVector = if (showHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                contentDescription = "Mostrar u ocultar ocultos",
+                                tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Box {
+                            IconButton(onClick = { showSortMenu = true }) {
+                                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Ordenar")
+                            }
+                            DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                SortOrder.entries.forEach { order ->
+                                    DropdownMenuItem(
+                                        text = { Text(order.label) },
+                                        onClick = {
+                                            sortOrder = order
+                                            prefs.edit().putString("sort_order", order.name).apply()
+                                            showSortMenu = false
+                                        },
+                                        trailingIcon = {
+                                            if (sortOrder == order) Icon(Icons.Default.Check, contentDescription = null)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+        ) { innerPadding ->
+            if (currentNode == null) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(innerPadding).padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(12.dp))
+                        Text("Acceso a archivos", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Concede acceso al almacenamiento interno o abre una carpeta SAF (como Termux).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                permLauncher.launch(intent)
+                            }
+                        }) { Text("Permitir almacenamiento interno") }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = { openTreeLauncher.launch(null) }) {
+                            Text("Abrir carpeta SAF (Termux)")
+                        }
+                    }
+                }
+            } else if (isLoading) {
+                Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(innerPadding),
+                    contentPadding = PaddingValues(vertical = 4.dp)
+                ) {
+                    items(entries, key = { it.localFile?.absolutePath ?: it.safUri.toString() }) { item ->
+                        val isHiddenItem = item.name in hiddenNames || item.name.startsWith(".")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(
+                                    onClick = {
+                                        if (item.isDirectory) {
+                                            searchMode = false
+                                            searchQuery = ""
+                                            if (item.localFile != null) navStack.add(NavNode.LocalDir(item.localFile))
+                                            else if (item.safUri != null) navStack.add(NavNode.SafDir(item.name, item.safUri))
+                                        } else {
+                                            openItem(context, item)
+                                        }
+                                    },
+                                    onLongClick = { selectedItem = item }
+                                )
+                                .padding(horizontal = 16.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (item.isDirectory) Icons.Default.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
+                                contentDescription = null,
+                                modifier = Modifier.size(30.dp),
+                                tint = if (item.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal,
+                                    color = if (isHiddenItem) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                                )
+                                val dateStr = DateFormat.format("dd/MM/yy HH:mm", Date(item.lastModified)).toString()
+                                val meta = if (item.isDirectory) dateStr else "${Formatter.formatShortFileSize(context, item.size)} · $dateStr"
+                                Text(
+                                    text = meta,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                        }
-                    }
-                },
-                navigationIcon = {
-                    if (searchMode) {
-                        IconButton(onClick = { searchMode = false; searchQuery = "" }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Cerrar búsqueda")
-                        }
-                    } else if (navStack.size > 1) {
-                        IconButton(onClick = { navStack.removeAt(navStack.lastIndex) }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás")
-                        }
-                    }
-                },
-                actions = {
-                    if (!searchMode && currentNode != null) {
-                        IconButton(onClick = { searchMode = true }) {
-                            Icon(Icons.Default.Search, contentDescription = "Buscar")
-                        }
-                    }
-                    IconButton(onClick = { showHidden = !showHidden }) {
-                        Icon(
-                            imageVector = if (showHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                            contentDescription = "Mostrar u ocultar ocultos",
-                            tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Box {
-                        IconButton(onClick = { showSortMenu = true }) {
-                            Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Ordenar")
-                        }
-                        DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                            SortOrder.entries.forEach { order ->
-                                DropdownMenuItem(
-                                    text = { Text(order.label) },
-                                    onClick = {
-                                        sortOrder = order
-                                        prefs.edit().putString("sort_order", order.name).apply()
-                                        showSortMenu = false
-                                    },
-                                    trailingIcon = {
-                                        if (sortOrder == order) Icon(Icons.Default.Check, contentDescription = null)
-                                    }
-                                )
-                            }
-                        }
-                    }
-                    // Boton rapido: si estamos en SAF vuelve a local, o abre selector SAF (Termux)
-                    if (hasLocalPerm && currentNode is NavNode.SafDir) {
-                        IconButton(onClick = {
-                            navStack.clear()
-                            navStack.add(NavNode.LocalDir(Environment.getExternalStorageDirectory()))
-                        }) {
-                            Icon(Icons.Default.Smartphone, contentDescription = "Almacenamiento interno")
-                        }
-                    }
-                    IconButton(onClick = { openTreeLauncher.launch(null) }) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = "Abrir Termux / SAF")
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
-        if (currentNode == null) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(innerPadding).padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.height(12.dp))
-                    Text("Acceso a archivos", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Concede acceso al almacenamiento interno o abre una carpeta SAF (como Termux).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
-                            permLauncher.launch(intent)
-                        }
-                    }) { Text("Permitir almacenamiento interno") }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = { openTreeLauncher.launch(null) }) {
-                        Text("Abrir carpeta SAF (Termux)")
-                    }
-                }
-            }
-        } else if (isLoading) {
-            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
-                contentPadding = PaddingValues(vertical = 4.dp)
-            ) {
-                items(entries, key = { it.localFile?.absolutePath ?: it.safUri.toString() }) { item ->
-                    val isHiddenItem = item.name in hiddenNames || item.name.startsWith(".")
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                onClick = {
-                                    if (item.isDirectory) {
-                                        searchMode = false
-                                        searchQuery = ""
-                                        if (item.localFile != null) navStack.add(NavNode.LocalDir(item.localFile))
-                                        else if (item.safUri != null) navStack.add(NavNode.SafDir(item.name, item.safUri))
-                                    } else {
-                                        openItem(context, item)
-                                    }
-                                },
-                                onLongClick = { selectedItem = item }
-                            )
-                            .padding(horizontal = 16.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (item.isDirectory) Icons.Default.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
-                            contentDescription = null,
-                            modifier = Modifier.size(30.dp),
-                            tint = if (item.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.name,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal,
-                                color = if (isHiddenItem) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-                            )
-                            val dateStr = DateFormat.format("dd/MM/yy HH:mm", Date(item.lastModified)).toString()
-                            val meta = if (item.isDirectory) dateStr else "${Formatter.formatShortFileSize(context, item.size)} · $dateStr"
-                            Text(
-                                text = meta,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
