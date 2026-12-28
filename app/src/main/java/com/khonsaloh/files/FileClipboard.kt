@@ -18,6 +18,7 @@ fun executePaste(context: Context, clip: ClipboardState, destNode: NavNode?): Bo
                 val destDoc = DocumentFile.fromTreeUri(context, destNode.uri) ?: return@all false
                 copyToSaf(context, item, destDoc)
             }
+            else -> false
         }
         if (copied && clip.isMove) {
             item.localFile?.deleteRecursively() ?: item.safUri?.let {

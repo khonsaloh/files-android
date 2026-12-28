@@ -190,6 +190,7 @@ fun createZipArchive(context: Context, items: List<FileEntry>, destNode: NavNode
             val created = parent.createFile("application/zip", cleanName) ?: return false
             context.contentResolver.openOutputStream(created.uri) ?: return false
         }
+        else -> return false
     }
     java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(outStream)).use { zos ->
         for (item in items) {
