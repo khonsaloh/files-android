@@ -36,6 +36,29 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private fun decodeSafeBitmap(context: android.content.Context, item: FileEntry, maxDim: Int): Bitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    if (item.localFile != null) BitmapFactory.decodeFile(item.localFile.absolutePath, bounds)
+    else item.safUri?.let { u -> context.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, bounds) } }
+    var sample = 1
+    while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) sample *= 2
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    val raw = if (item.localFile != null) BitmapFactory.decodeFile(item.localFile.absolutePath, opts)
+              else item.safUri?.let { u -> context.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, opts) } } ?: return@runCatching null
+    val exif = if (item.localFile != null) android.media.ExifInterface(item.localFile.absolutePath)
+               else item.safUri?.let { u -> context.contentResolver.openInputStream(u)?.use { android.media.ExifInterface(it) } }
+    val deg = when (exif?.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+        else -> 0f
+    }
+    if (deg == 0f) raw else {
+        val m = android.graphics.Matrix().apply { postRotate(deg) }
+        Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true).also { if (it != raw) raw.recycle() }
+    }
+}.getOrNull()
+
 fun isImageFile(name: String): Boolean =
     name.substringAfterLast(".", "").lowercase() in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
 
@@ -68,13 +91,7 @@ fun BuiltInImageViewer(
                 var offsetY by remember(item.id) { mutableFloatStateOf(0f) }
 
                 LaunchedEffect(item.id) {
-                    bmp = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val opts = BitmapFactory.Options().apply { inSampleSize = 1 }
-                            if (item.localFile != null) BitmapFactory.decodeFile(item.localFile.absolutePath, opts)
-                            else item.safUri?.let { u -> context.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it) } }
-                        }.getOrNull()
-                    }
+                    bmp = withContext(Dispatchers.IO) { decodeSafeBitmap(context, item, 2048) }
                 }
 
                 Box(

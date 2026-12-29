@@ -544,7 +544,7 @@ fun FilesScreen(
                                         } else if (isImageFile(item.name)) {
                                             val imgs = entries.filter { !it.isDirectory && isImageFile(it.name) }
                                             viewingImageIndex = imgs.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
-                                        } else if (isTextFile(item.name) && item.size < 2 * 1024 * 1024) {
+                                        } else if (isTextFile(item.name) && item.size < 512 * 1024) {
                                             viewingTextItem = item
                                         } else openItem(context, item)
                                     },
@@ -581,7 +581,7 @@ fun FilesScreen(
                                         } else if (isImageFile(item.name)) {
                                             val imgs = entries.filter { !it.isDirectory && isImageFile(it.name) }
                                             viewingImageIndex = imgs.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
-                                        } else if (isTextFile(item.name) && item.size < 2 * 1024 * 1024) {
+                                        } else if (isTextFile(item.name) && item.size < 512 * 1024) {
                                             viewingTextItem = item
                                         } else openItem(context, item)
                                     },

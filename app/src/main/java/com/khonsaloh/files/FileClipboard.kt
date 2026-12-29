@@ -43,7 +43,7 @@ private fun uniqueLocalTarget(dir: File, name: String): File {
 private fun copyToLocal(context: Context, item: FileEntry, destDir: File): Boolean {
     val target = uniqueLocalTarget(destDir, item.name)
     if (item.localFile != null) {
-        if (target.canonicalPath.startsWith(item.localFile.canonicalPath + File.separator)) return false
+        if (destDir.canonicalPath == item.localFile.canonicalPath || destDir.canonicalPath.startsWith(item.localFile.canonicalPath + File.separator)) return false
         return item.localFile.copyRecursively(target, overwrite = false)
     }
     if (item.safUri != null) {
