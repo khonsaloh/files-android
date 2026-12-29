@@ -160,8 +160,29 @@ fun BuiltInTextViewer(
     var content by remember(item.id) { mutableStateOf("") }
     var loaded by remember(item.id) { mutableStateOf(false) }
     var modified by remember(item.id) { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
 
-    BackHandler { onClose() }
+    val tryClose = {
+        if (modified) showDiscardDialog = true else onClose()
+    }
+
+    BackHandler { tryClose() }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text("Cambios sin guardar") },
+            text = { Text("¿Quieres salir sin guardar los cambios en "${item.name}"?") },
+            confirmButton = {
+                TextButton(onClick = { showDiscardDialog = false; onClose() }) {
+                    Text("Descartar", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardDialog = false }) { Text("Cancelar") }
+            }
+        )
+    }
 
     LaunchedEffect(item.id) {
         content = withContext(Dispatchers.IO) {
@@ -176,7 +197,7 @@ fun BuiltInTextViewer(
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Cerrar") } },
+                navigationIcon = { IconButton(onClick = tryClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Cerrar") } },
                 title = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium) },
                 actions = {
                     if (modified) {
