@@ -440,7 +440,17 @@ fun FilesScreen(
                 } else {
                     TopAppBar(
                         title = {
-                            if (searchMode) OutlinedTextField(value = searchQuery, onValueChange = { searchQuery = it }, placeholder = { Text("Filtrar archivos...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            if (searchMode) {
+                                val searchFocus = remember { FocusRequester() }
+                                LaunchedEffect(Unit) { searchFocus.requestFocus() }
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    placeholder = { Text("Filtrar archivos...") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().focusRequester(searchFocus)
+                                )
+                            }
                             else Column {
                                 Text(currentNode?.title ?: "Files", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 if (currentNode != null) {
