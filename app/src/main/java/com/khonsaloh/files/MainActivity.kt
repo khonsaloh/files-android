@@ -213,6 +213,7 @@ fun FilesScreen(
         onDispose { observer?.stopWatching() }
     }
 
+    var lastLoadedNode by remember { mutableStateOf<NavNode?>(null) }
     LaunchedEffect(currentNode, sortOrder, hiddenNames, showHidden, searchQuery, refreshTrigger) {
         selectedIds = emptySet()
         val node = currentNode ?: return@LaunchedEffect
@@ -240,6 +241,7 @@ fun FilesScreen(
         }
         entriesCache[cacheKey] = loaded
         entries = loaded
+        lastLoadedNode = node
         isLoading = false
     }
 
@@ -525,6 +527,7 @@ fun FilesScreen(
             } else if (isGridView) {
                 val gKey = currentNode.title + "_" + navStack.size
                 val gState = gridStates.getOrPut(gKey) { LazyGridState() }
+                val activeGridEntries = if (currentNode == lastLoadedNode) entries else (entriesCache[gKey] ?: entries)
                 LazyVerticalGrid(
                     state = gState,
                     columns = GridCells.Fixed(3),
@@ -533,7 +536,7 @@ fun FilesScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(entries, key = { it.id }) { item ->
+                    items(activeGridEntries, key = { it.id }) { item ->
                         val isSelected = item.id in selectedIds
                         Column(
                             modifier = Modifier
@@ -568,8 +571,9 @@ fun FilesScreen(
             } else {
                 val lKey = currentNode.title + "_" + navStack.size
                 val lState = listStates.getOrPut(lKey) { LazyListState() }
+                val activeListEntries = if (currentNode == lastLoadedNode) entries else (entriesCache[lKey] ?: entries)
                 LazyColumn(state = lState, modifier = Modifier.fillMaxSize().padding(innerPadding), contentPadding = PaddingValues(vertical = 4.dp)) {
-                    items(entries, key = { it.id }) { item ->
+                    items(activeListEntries, key = { it.id }) { item ->
                         val isHiddenItem = item.name in hiddenNames || item.name.startsWith(".")
                         val isSelected = item.id in selectedIds
                         Row(
