@@ -172,7 +172,7 @@ fun BuiltInTextViewer(
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
             title = { Text("Cambios sin guardar") },
-            text = { Text("¿Quieres salir sin guardar los cambios en "${item.name}"?") },
+            text = { Text("¿Quieres salir sin guardar los cambios en \"${item.name}\"?") },
             confirmButton = {
                 TextButton(onClick = { showDiscardDialog = false; onClose() }) {
                     Text("Descartar", color = MaterialTheme.colorScheme.error)
