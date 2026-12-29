@@ -161,6 +161,7 @@ fun FilesScreen(
     val navStack = remember { mutableStateListOf<NavNode>() }
     val listStates = remember { mutableMapOf<String, LazyListState>() }
     val gridStates = remember { mutableMapOf<String, LazyGridState>() }
+    val entriesCache = remember { mutableMapOf<String, List<FileEntry>>() }
     var entries by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -212,13 +213,14 @@ fun FilesScreen(
         onDispose { observer?.stopWatching() }
     }
 
-    var lastLoadedNode by remember { mutableStateOf<NavNode?>(null) }
     LaunchedEffect(currentNode, sortOrder, hiddenNames, showHidden, searchQuery, refreshTrigger) {
         selectedIds = emptySet()
         val node = currentNode ?: return@LaunchedEffect
-        if (node != lastLoadedNode) { isLoading = true; lastLoadedNode = node }
+        val cacheKey = node.title + "_" + navStack.size
+        val cached = entriesCache[cacheKey]
+        if (cached != null) { entries = cached; isLoading = false } else { isLoading = true }
         kotlinx.coroutines.yield()
-        entries = withContext(Dispatchers.IO) {
+        val loaded = withContext(Dispatchers.IO) {
             val q = searchQuery.trim().lowercase()
             val raw = when (node) {
                 is NavNode.LocalDir -> (node.file.listFiles() ?: emptyArray()).map { FileEntry(it.name, it.isDirectory, it.lastModified(), it.length(), null, localFile = it) }
@@ -236,6 +238,8 @@ fun FilesScreen(
                     }
                 })
         }
+        entriesCache[cacheKey] = loaded
+        entries = loaded
         isLoading = false
     }
 
